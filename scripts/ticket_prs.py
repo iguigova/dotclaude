@@ -16,7 +16,7 @@ For every PR that names the key, open or not, it prints:
 
 * state, head and base branch, and for an open PR how many commits it is
   behind and ahead of its base
-* failed checks
+* failed checks, each check judged by its newest run on the head commit
 * each unresolved review thread, its severity badge (a review bot's
   ``<img alt="P1">``) when it has one, its title, and whether the PR author ever replied in it
 * each human PR comment and review body by someone other than the
@@ -150,11 +150,31 @@ PR_QUERY = '''query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){
 pullRequest(number:$n){author{login} state baseRefName headRefName
 files(first:100){nodes{path}}
 commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
- ... on CheckRun{name conclusion} ... on StatusContext{context state}}}}}}}
+ ... on CheckRun{name conclusion startedAt checkSuite{workflowRun{workflow{name}}}}
+ ... on StatusContext{context state createdAt}}}}}}}
 reviewThreads(first:100){nodes{isResolved isOutdated path line
  comments(first:50){nodes{author{login} body}}}}
 comments(first:100){nodes{author{login __typename} createdAt body}}
 reviews(last:50){nodes{author{login __typename} submittedAt body url}}}}}'''
+
+
+def check(node):
+    """One check's identity: its workflow and job, or a status's context."""
+    run = (node.get('checkSuite') or {}).get('workflowRun') or {}
+    return (run.get('workflow') or {}).get('name'), node.get('name') or node.get('context')
+
+
+def started(node):
+    """When a run started. A run not yet started has no time and is the newest."""
+    return node.get('startedAt') or node.get('createdAt') or '~'
+
+
+def newest_runs(nodes):
+    """Each check's newest run; the rollup holds every run on the head commit."""
+    latest = {}
+    for node in sorted(nodes, key=started):
+        latest[check(node)] = node
+    return list(latest.values())
 
 
 def failed_checks(pr):
@@ -162,7 +182,7 @@ def failed_checks(pr):
     rollup = nodes[0]['commit']['statusCheckRollup'] if nodes else None
     bad = ('FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED')
     return [n.get('name') or n.get('context')
-            for n in (rollup or {}).get('contexts', {}).get('nodes', [])
+            for n in newest_runs((rollup or {}).get('contexts', {}).get('nodes', []))
             if (n.get('conclusion') or n.get('state')) in bad]
 
 
@@ -339,6 +359,11 @@ def self_test():
         'nodes': [{'name': 'test', 'conclusion': 'SUCCESS'},
                   {'name': 'UAT', 'conclusion': 'FAILURE'},
                   {'context': 'qlty', 'state': 'ERROR'}]}}}}]}}
+    rollup = lambda *nodes: {'commits': {'nodes': [{'commit': {
+        'statusCheckRollup': {'contexts': {'nodes': list(nodes)}}}}]}}
+    run = lambda workflow, name, conclusion: {
+        'name': name, 'conclusion': conclusion,
+        'checkSuite': {'workflowRun': {'workflow': {'name': workflow}}}}
     checks = {
         'badge read': (severity(p1), 'P1'),
         'no badge is empty': (severity('plain'), ''),
@@ -369,6 +394,23 @@ def self_test():
             [('2026-10-12T00:00:00Z', 'ccccccccc', 'ABC-12 first'),
              ('2026-10-15T00:00:00Z', 'bbbbbbbbb', 'ABC-2 later')]),
         'failed checks over both shapes': (failed_checks(pr), ['UAT', 'qlty']),
+        'a check run twice is judged by its newest run': (
+            failed_checks(rollup(
+                dict(run('ci', 'test', 'SUCCESS'), startedAt='2026-01-01T00:02:00Z'),
+                dict(run('ci', 'test', 'CANCELLED'), startedAt='2026-01-01T00:01:00Z'),
+                {'context': 'qlty', 'state': 'SUCCESS', 'createdAt': '2026-01-01T00:02:00Z'},
+                {'context': 'qlty', 'state': 'ERROR', 'createdAt': '2026-01-01T00:01:00Z'})),
+            []),
+        'a re-run not yet started replaces the run before it': (
+            failed_checks(rollup(
+                dict(run('ci', 'test', None), startedAt=None),
+                dict(run('ci', 'test', 'FAILURE'), startedAt='2026-01-01T00:01:00Z'))),
+            []),
+        'jobs of one name in two workflows are two checks': (
+            failed_checks(rollup(
+                dict(run('deploy', 'test', 'FAILURE'), startedAt='2026-01-01T00:01:00Z'),
+                dict(run('ci', 'test', 'SUCCESS'), startedAt='2026-01-01T00:02:00Z'))),
+            ['test']),
         'no rollup is no failures': (
             failed_checks({'commits': {'nodes': [{'commit': {
                 'statusCheckRollup': None}}]}}), []),

@@ -29,6 +29,9 @@
 #    "reviewers": [{"login", "state", "behind"}]}
 # "ready" is true when the PR is not a draft, is mergeable, and no check is
 # failing or pending. A check that was skipped or neutral counts as a pass.
+# Each check counts once, by its newest run: a run another run of the same
+# check superseded on the head commit, such as one cancelled by a re-run, is
+# not counted.
 # "pushed" is when the head commit reached GitHub: the earliest check suite on
 # it, which GitHub creates for each installed app on push, else its commit
 # time when no app ran. "reviewers" holds each person's latest review, the PR
@@ -45,9 +48,11 @@ case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, "
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PF="$HOME/.claude/scripts/project_file.sh"
 
-# One statusCheckRollup entry is a check run (name, status, conclusion) or a
-# commit status (context, state). Each counts as exactly one of pass, fail or
-# pending, or, when $later names it, goes to "later" with that verdict.
+# One statusCheckRollup entry is a check run (workflowName, name, status,
+# conclusion) or a commit status (context, state), and the rollup holds every
+# run of a check on the head commit. Each check's newest run counts as exactly
+# one of pass, fail or pending, or, when $later names it, goes to "later" with
+# that verdict. A run not yet started has no start time and is the newest.
 # shellcheck disable=SC2016  # jq program, not shell
 SUMMARY='
   def verdict:
@@ -56,12 +61,15 @@ SUMMARY='
     elif .status != "COMPLETED" then "pending"
     else ({"SUCCESS": "pass", "SKIPPED": "pass", "NEUTRAL": "pass"}[.conclusion] // "fail")
     end;
+  def check: [.workflowName // "", .name // .context];
+  def newest: group_by(check) | map(max_by(.startedAt // "~"));
   def later: (.name // .context) | IN($later[]);
-  ([.statusCheckRollup[]? | select(later | not) | verdict]) as $v
+  (.statusCheckRollup // [] | newest) as $runs
+  | ([$runs[] | select(later | not) | verdict]) as $v
   | {pass: 0, fail: 0, pending: 0} as $zero
   | {draft: .isDraft, review: (.reviewDecision // "NONE"), mergeable,
      checks: (reduce $v[] as $x ($zero; .[$x] += 1)),
-     later: ([.statusCheckRollup[]? | select(later) | {key: (.name // .context), value: verdict}] | from_entries)}
+     later: ([$runs[] | select(later) | {key: (.name // .context), value: verdict}] | from_entries)}
   | .ready = ((.draft | not) and .mergeable == "MERGEABLE"
               and .checks.fail == 0 and .checks.pending == 0)'
 
@@ -97,15 +105,36 @@ if [[ "${1:-}" == "--self-test" ]]; then
   sum() { jq -c --argjson later "${2:-[]}" "$SUMMARY | [.checks.pass, .checks.fail, .checks.pending, .ready]" <<<"$1"; }
   tap_is "passing, skipped and neutral checks count as passes" \
     "$(sum '{"isDraft":false,"reviewDecision":"REVIEW_REQUIRED","mergeable":"MERGEABLE","statusCheckRollup":[
-      {"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"COMPLETED","conclusion":"SKIPPED"},
-      {"status":"COMPLETED","conclusion":"NEUTRAL"},{"state":"SUCCESS"}]}')" '[4,0,0,true]'
+      {"name":"a","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"b","status":"COMPLETED","conclusion":"SKIPPED"},
+      {"name":"c","status":"COMPLETED","conclusion":"NEUTRAL"},{"context":"d","state":"SUCCESS"}]}')" '[4,0,0,true]'
   tap_is "a running check or a pending status is pending, and not ready" \
     "$(sum '{"isDraft":false,"mergeable":"MERGEABLE","statusCheckRollup":[
-      {"status":"IN_PROGRESS","conclusion":null},{"state":"PENDING"}]}')" '[0,0,2,false]'
+      {"name":"a","status":"IN_PROGRESS","conclusion":null},{"context":"b","state":"PENDING"}]}')" '[0,0,2,false]'
   tap_is "a failed check or a failed status is a failure" \
     "$(sum '{"isDraft":false,"mergeable":"MERGEABLE","statusCheckRollup":[
-      {"status":"COMPLETED","conclusion":"FAILURE"},{"state":"FAILURE"},{"status":"COMPLETED","conclusion":"CANCELLED"}]}')" \
+      {"name":"a","status":"COMPLETED","conclusion":"FAILURE"},{"context":"b","state":"FAILURE"},
+      {"name":"c","status":"COMPLETED","conclusion":"CANCELLED"}]}')" \
     '[0,3,0,false]'
+  tap_is "a check run twice counts once, by its newest run" \
+    "$(sum '{"isDraft":false,"mergeable":"MERGEABLE","statusCheckRollup":[
+      {"workflowName":"ci","name":"test","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T00:02:00Z"},
+      {"workflowName":"ci","name":"test","status":"COMPLETED","conclusion":"CANCELLED","startedAt":"2026-01-01T00:01:00Z"},
+      {"context":"qa","state":"FAILURE","startedAt":"2026-01-01T00:01:00Z"},
+      {"context":"qa","state":"SUCCESS","startedAt":"2026-01-01T00:02:00Z"}]}')" '[2,0,0,true]'
+  tap_is "a re-run not yet started is newer than the run it replaces" \
+    "$(sum '{"isDraft":false,"mergeable":"MERGEABLE","statusCheckRollup":[
+      {"workflowName":"ci","name":"test","status":"COMPLETED","conclusion":"CANCELLED","startedAt":"2026-01-01T00:01:00Z"},
+      {"workflowName":"ci","name":"test","status":"QUEUED","conclusion":null,"startedAt":null}]}')" '[0,0,1,false]'
+  tap_is "jobs of one name in two workflows are two checks" \
+    "$(sum '{"isDraft":false,"mergeable":"MERGEABLE","statusCheckRollup":[
+      {"workflowName":"ci","name":"test","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T00:01:00Z"},
+      {"workflowName":"deploy","name":"test","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-01-01T00:02:00Z"}]}')" \
+    '[1,1,0,false]'
+  tap_is "a later check reports its newest run" \
+    "$(jq -c --argjson later '["UAT Passed"]' "$SUMMARY | .later" <<<'{"statusCheckRollup":[
+      {"name":"UAT Passed","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T00:02:00Z"},
+      {"name":"UAT Passed","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-01-01T00:01:00Z"}]}')" \
+    '{"UAT Passed":"pass"}'
   tap_is "a draft is never ready" \
     "$(sum '{"isDraft":true,"mergeable":"MERGEABLE","statusCheckRollup":[]}')" '[0,0,0,false]'
   tap_is "a conflicting PR is never ready" \

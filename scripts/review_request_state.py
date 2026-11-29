@@ -35,9 +35,10 @@ KEY prints one JSON object:
   duplicates a ticket had before it recorded its thread.
 - ``new``: ready, not approved, and not yet linked in the thread.
 - ``rereview``: announced PRs with a reviewer who has not approved and
-  reviewed another commit than the head, pushed after your last message in
-  the thread. Once you have written in the thread after the push, the PR
-  leaves the list until it is pushed again. ``slack`` is the ``<@U…>`` tag of
+  either reviewed another commit than the head or had the review dismissed,
+  pushed or retargeted after your last message in the thread. Once you have
+  written in the thread after that, the PR leaves the list until it moves
+  again. ``slack`` is the ``<@U…>`` tag of
   the one Slack member whose name is the reviewer's GitHub profile name,
   ignoring case; null when no member or several match.
 - ``waiting``: PRs that are not ready, each with why.
@@ -143,10 +144,21 @@ def why_waiting(pr):
     return f"{c['fail']} failing" if c['fail'] else f"{c['pending']} pending checks"
 
 
-def reviewers_behind(pr):
-    """Logins of the reviewers who have not approved and not seen the head."""
+def stale(review):
+    """True when the review no longer stands for the head."""
+    return review['behind'] or review['state'] == 'DISMISSED'
+
+
+def reviewers_to_ask(pr):
+    """Logins of the reviewers whose approval the head still lacks."""
     return [r['login'] for r in pr['reviewers']
-            if r['behind'] and r['state'] != 'APPROVED']
+            if stale(r) and r['state'] != 'APPROVED']
+
+
+def moved(pr):
+    """The latest push or base change, as an epoch float, or None."""
+    times = [iso_ts(t) for t in (pr['pushed'], pr.get('retargeted')) if t]
+    return max(times, default=None)
 
 
 def classify(pr, announced, last_mine):
@@ -155,9 +167,9 @@ def classify(pr, announced, last_mine):
         return 'waiting', {'url': pr['url'], 'why': why_waiting(pr)}
     if not announced:
         return ('new', pr['url']) if pr['review'] != 'APPROVED' else None
-    if not pr['pushed'] or iso_ts(pr['pushed']) <= last_mine:
+    if (moved(pr) or 0) <= last_mine:
         return None
-    logins = reviewers_behind(pr)
+    logins = reviewers_to_ask(pr)
     return ('rereview', {'url': pr['url'], 'logins': logins}) if logins else None
 
 
@@ -518,6 +530,15 @@ def pure_tests(t):
             'a thread with no message of yours asks a reviewer behind the head')
     t.check(plan([pr(1, reviewers=behind, pushed=None)], dict(thread))['next'] == 'none',
             'a PR with no push time asks nobody')
+    dismissed = [{'login': 'd', 'state': 'DISMISSED', 'behind': False}]  # mutation: equivalent — a dismissed review is stale whichever commit it saw
+    retargeted = pr(1, reviewers=dismissed, retargeted='2026-01-04T00:00:00Z')
+    t.check(plan([retargeted], dict(asked))['rereview']
+            == [{'url': 'https://github.com/o/r/pull/1', 'logins': ['d']}],
+            'a base change after your last message asks a reviewer whose approval it dismissed')
+    t.check(plan([retargeted], dict(thread, last_mine=str(iso_ts('2026-01-04T00:00:00Z'))))['next'] == 'none',
+            'once you have written after the base change, nobody is asked again')
+    t.check(plan([pr(1, reviewers=dismissed, pushed=None, retargeted=None)], dict(thread))['next'] == 'none',
+            'a dismissed review on a PR that never moved asks nobody')
     t.check([why_waiting(pr(1, draft=True)), why_waiting(pr(1, mergeable='CONFLICTING')),
              why_waiting(pr(1, checks={'pass': 0, 'fail': 2, 'pending': 0}))]
             == ['draft', 'mergeable is CONFLICTING', '2 failing'],

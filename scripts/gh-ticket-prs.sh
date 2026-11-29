@@ -25,7 +25,7 @@
 # Output, one JSON object per line, oldest first:
 #   {"url", "repo", "number", "title", "draft", "review", "mergeable",
 #    "checks": {"pass", "fail", "pending"}, "later": {<name>: <verdict>},
-#    "ready", "pushed",
+#    "ready", "pushed", "retargeted",
 #    "reviewers": [{"login", "state", "behind"}]}
 # "ready" is true when the PR is not a draft, is mergeable, and no check is
 # failing or pending. A check that was skipped or neutral counts as a pass.
@@ -34,7 +34,9 @@
 # not counted.
 # "pushed" is when the head commit reached GitHub: the earliest check suite on
 # it, which GitHub creates for each installed app on push, else its commit
-# time when no app ran. "reviewers" holds each person's latest review, the PR
+# time when no app ran. "retargeted" is when the PR's base branch last changed,
+# by hand or by GitHub when the old base merged, and null when it never did;
+# a base change dismisses approvals without a push. "reviewers" holds each person's latest review, the PR
 # author's own and a bot's (Greptile) left out; "behind" is true when that
 # review was made on another commit than the head, so the reviewer has not
 # seen it. Reviews are read over GraphQL, the one API that marks a bot.
@@ -85,6 +87,7 @@ REVIEWERS='
   | (.author.login // "") as $me
   | .head as $head
   | {pushed: $pushed,
+     retargeted: ([.baseChanges[]?] | max),
      reviewers: [.latestReviews[]? | select(.author.login != $me and .author.__typename != "Bot")
                  | {login: .author.login, state, behind: (.commit.oid != $head)}]}'
 
@@ -93,10 +96,13 @@ REVIEWERS='
 REVIEWS_QUERY='query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) {
   pullRequest(number: $n) { author { login } headRefOid
     commits(last: 1) { nodes { commit { committedDate checkSuites(first: 50) { nodes { createdAt } } } } }
-    latestReviews(first: 50) { nodes { author { __typename login } state commit { oid } } } } } }'
+    latestReviews(first: 50) { nodes { author { __typename login } state commit { oid } } }
+    timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT, AUTOMATIC_BASE_CHANGE_SUCCEEDED_EVENT]) {
+      nodes { ... on BaseRefChangedEvent { createdAt } ... on AutomaticBaseChangeSucceededEvent { createdAt } } } } } }'
 # shellcheck disable=SC2016
 REVIEWS_SHAPE='.data.repository.pullRequest
   | {author, head: .headRefOid, latestReviews: .latestReviews.nodes,
+     baseChanges: [.timelineItems.nodes[].createdAt],
      commits: [.commits.nodes[].commit | {committedDate, checkSuites: [.checkSuites.nodes[].createdAt]}]}'
 
 if [[ "${1:-}" == "--self-test" ]]; then
@@ -161,14 +167,17 @@ if [[ "${1:-}" == "--self-test" ]]; then
       {"author":{"login":"b"},"state":"APPROVED","commit":{"oid":"h2"}},
       {"author":{"login":"me"},"state":"COMMENTED","commit":{"oid":"h1"}},
       {"author":{"login":"greptile-apps","__typename":"Bot"},"state":"COMMENTED","commit":{"oid":"h1"}}]}')" \
-    '{"pushed":"2026-01-01T00:00:00Z","reviewers":[{"login":"a","state":"CHANGES_REQUESTED","behind":true},{"login":"b","state":"APPROVED","behind":false}]}'
+    '{"pushed":"2026-01-01T00:00:00Z","retargeted":null,"reviewers":[{"login":"a","state":"CHANGES_REQUESTED","behind":true},{"login":"b","state":"APPROVED","behind":false}]}'
   tap_is "the push time is the earliest check suite, not the commit time" \
     "$(revs '{"author":{"login":"me"},"head":"h","commits":[{"committedDate":"2026-01-01T00:00:00Z",
       "checkSuites":["2026-01-05T00:00:09Z","2026-01-05T00:00:03Z"]}],"latestReviews":[]}')" \
-    '{"pushed":"2026-01-05T00:00:03Z","reviewers":[]}'
+    '{"pushed":"2026-01-05T00:00:03Z","retargeted":null,"reviewers":[]}'
   tap_is "a PR with no commit has no push time" \
     "$(revs '{"author":{"login":"me"},"head":"h","commits":[],"latestReviews":[]}')" \
-    '{"pushed":null,"reviewers":[]}'
+    '{"pushed":null,"retargeted":null,"reviewers":[]}'
+  tap_is "a base change is the PR's retarget time" \
+    "$(revs '{"author":{"login":"me"},"head":"h","commits":[],"baseChanges":["2026-01-07T00:00:00Z"],"latestReviews":[]}')" \
+    '{"pushed":null,"retargeted":"2026-01-07T00:00:00Z","reviewers":[]}'
   # The whole script, against a fake gh and a project whose github_orgs holds
   # a comment, a blank line and two owners. The fake logs each search.
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -198,13 +207,13 @@ FAKE
   ARGS=(ABC-1)
   : > "$T/log"; out=$(run env; echo "exit $?")
   tap_is "with no later_checks every check counts toward ready" "${out//$'\n'/ }" \
-    '{"url":"https://github.com/acme/api/pull/7","repo":"acme/api","number":7,"title":"ABC-1: fix","draft":false,"review":"APPROVED","mergeable":"MERGEABLE","checks":{"pass":1,"fail":1,"pending":0},"later":{},"ready":false,"pushed":"2026-01-02T00:00:00Z","reviewers":[]} exit 0'
+    '{"url":"https://github.com/acme/api/pull/7","repo":"acme/api","number":7,"title":"ABC-1: fix","draft":false,"review":"APPROVED","mergeable":"MERGEABLE","checks":{"pass":1,"fail":1,"pending":0},"later":{},"ready":false,"pushed":"2026-01-02T00:00:00Z","retargeted":null,"reviewers":[]} exit 0'
   tap_like "every owner is searched for open PRs, and comments and blank lines are not" "$(cat "$T/log")" \
     "search prs ABC-1 --owner acme --owner beta --state open *"
   printf '# gates QA\n\nUAT Passed\n' > "$T/p/.claude/later_checks"
   out=$(run env; echo "exit $?")
   tap_is "a check later_checks names is reported apart, and the PR is ready" "${out//$'\n'/ }" \
-    '{"url":"https://github.com/acme/api/pull/7","repo":"acme/api","number":7,"title":"ABC-1: fix","draft":false,"review":"APPROVED","mergeable":"MERGEABLE","checks":{"pass":1,"fail":0,"pending":0},"later":{"UAT Passed":"fail"},"ready":true,"pushed":"2026-01-02T00:00:00Z","reviewers":[]} exit 0'
+    '{"url":"https://github.com/acme/api/pull/7","repo":"acme/api","number":7,"title":"ABC-1: fix","draft":false,"review":"APPROVED","mergeable":"MERGEABLE","checks":{"pass":1,"fail":0,"pending":0},"later":{"UAT Passed":"fail"},"ready":true,"pushed":"2026-01-02T00:00:00Z","retargeted":null,"reviewers":[]} exit 0'
   printf '# QA stacks\n\nnever this\n^abc-1: FIX$\n' > "$T/p/.claude/never_merge_titles"
   out=$(run env; echo "exit $?")
   tap_is "a PR whose title never_merge_titles marks is left out" "$out" "exit 0"
@@ -267,5 +276,5 @@ for url in "${urls[@]}"; do
     || { echo "gh-ticket-prs: could not read the reviews of $url" >&2; exit 2; }
   pr=$(jq -c --argjson rv "$reviews" '. + $rv' <<<"$pr")
   jq -c --argjson later "$later" "{url, number, title, repo: (.url | split(\"/\")[3:5] | join(\"/\"))} + ($SUMMARY) + ($REVIEWERS)
-         | {url, repo, number, title, draft, review, mergeable, checks, later, ready, pushed, reviewers}" <<<"$pr"
+         | {url, repo, number, title, draft, review, mergeable, checks, later, ready, pushed, retargeted, reviewers}" <<<"$pr"
 done

@@ -40,6 +40,10 @@ QUOTE_LIMIT = 200
 FENCE = re.compile(r'^\s*(```|~~~)')
 INLINE_CODE = re.compile(r'`[^`\n]*`')
 URL = re.compile(r'https?://\S+')
+# A quoted span on one line: a label or someone else's words, such as a form
+# field "Why Railway?". A single quote opens only after a non-word character,
+# so the apostrophe in "don't" opens nothing.
+QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”|(?<!\w)\'[^\'\n]*\'(?!\w)')
 # A "?" that ends a sentence: followed by space, end, or closing markup.
 QUESTION_END = re.compile(r'\?(?=[\s*_)"\'\]]|$)')
 
@@ -63,7 +67,7 @@ def prose_lines(text):
 def question(text):
     """The first question the reply asks in prose, or None."""
     for line in prose_lines(text or ''):
-        bare = URL.sub('', INLINE_CODE.sub('', line))
+        bare = QUOTED.sub('', URL.sub('', INLINE_CODE.sub('', line)))
         match = QUESTION_END.search(bare)
         if match:
             sentence = re.split(r'(?<=[.!?:])\s+', bare[:match.end()].strip())[-1]
@@ -148,6 +152,16 @@ def self_test():
           decide('| Question | Answer |\n|---|---|\n| Empty list? | No |'))
     check('a URL query string is not a question', None,
           decide('Link: https://x.slack.com/archives/C1/p1?thread_ts=1.2&cid=C1'))
+    check('a question in double quotes is a label, not asked', None,
+          decide('The form asks "Why Railway?" and the answer is filled.'))
+    check('a question in curly quotes is a label, not asked', None,
+          decide('The field “Why Railway?” is filled.'))
+    check('a question in single quotes is a label, not asked', None,
+          decide("The field 'Why Railway?' is filled."))
+    check('an apostrophe opens no quote, so the question is still asked',
+          'block', decide("It's built. Shouldn't it ship now? It passed."))
+    check('a question outside a quoted label is still asked', 'block',
+          decide('The field "Why Railway?" is filled. Shall I submit it?'))
     check('once a stop hook is continuing the turn, it may end', None,
           decide('Shall I post it?', active=True))
     check('an unreadable payload blocks nothing', '', run('stop', 'not json'))

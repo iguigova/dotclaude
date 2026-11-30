@@ -38,6 +38,12 @@ thread aborts, naming the thread, because it is almost always the same defect
 raised twice. --allow-shared-anchor posts it anyway, for a genuinely different
 defect on that line.
 
+One login reviews one commit once. A review by the posting gh user already on
+the commit this one would pin aborts, naming it: another session may have
+posted it after this review read the PR, so the findings may repeat. The
+dry run checks it too. --allow-repeat posts anyway, for a re-review of the
+same commit the user asked for.
+
 The event is COMMENT or APPROVE; a review never formally requests changes.
 GitHub refuses an APPROVE from the PR's own author with a 422. When the author is the gh user posting, the review goes up as COMMENT, and
 both the dry run and the post say so; the body is posted unchanged.
@@ -48,7 +54,7 @@ Usage:
         --body-file <summary.md> \
         [--index-file <pr-index.json>] \
         [--findings-file <findings.json>] \
-        [--dry-run] [--drop-invalid] [--allow-shared-anchor]
+        [--dry-run] [--drop-invalid] [--allow-shared-anchor] [--allow-repeat]
     gh_pr_review_post.py --self-test
 
 <pr-ref>: https://github.com/Org/repo/pull/123 | Org/repo#123 | #123
@@ -141,6 +147,19 @@ def threads(slug: str, number: str) -> "list[dict]":
                ".user.login, path, line: (.line // .original_line), "
                "side: (.side // \"RIGHT\")}"])
     return [json.loads(ln) for ln in out.splitlines() if ln.strip()]
+
+
+def reviews(slug: str, number: str) -> "list[dict]":
+    """Every review on the PR: who posted it, on which commit, when, and where."""
+    out = run(["gh", "api", "--paginate", f"repos/{slug}/pulls/{number}/reviews",
+               "--jq", ".[] | {author: .user.login, commit: .commit_id, "
+               "submitted_at, url: .html_url}"])
+    return [json.loads(ln) for ln in out.splitlines() if ln.strip()]
+
+
+def repeats(done: "list[dict]", poster: str, commit: str) -> "list[dict]":
+    """The reviews `poster` has already posted on `commit`."""
+    return [r for r in done if r["author"] == poster and r["commit"] == commit]
 
 
 def split_replies(findings: "list[dict]") -> "tuple[list[dict], list[dict]]":
@@ -281,6 +300,7 @@ def _self_test() -> int:
          "an unknown author keeps the event", "an unknown author downgraded the event")
     _self_test_gate(want)
     _self_test_steps(want)
+    _self_test_repeats(want)
     _self_test_posting(want)
 
     return t.end()
@@ -369,6 +389,25 @@ def _self_test_steps(want) -> None:
          "with --drop-invalid the dry run counts what it folded in", "dropped not counted")
 
 
+def _self_test_repeats(want) -> None:
+    done = [{"author": "me", "commit": "c1", "submitted_at": "T1", "url": "U/1"},
+            {"author": "other", "commit": "c2", "submitted_at": "T2", "url": "U/2"},
+            {"author": "me", "commit": "c0", "submitted_at": "T0", "url": "U/0"}]
+    want(repeats(done, "me", "c1") == done[:1] and repeats(done, "me", "c2") == [],
+         "only my own review of this commit is a repeat", "repeats misjudged")
+    code, said = _self_test_ends(require_first, done, "me", "c1", False)
+    want(code == 1 and "me has already reviewed c1" in said and "T1 U/1" in said,
+         "a second review of one commit by one login is refused, naming the first",
+         f"require_first ended {code}: {said}")
+    want(_self_test_ends(require_first, done, "me", "c2", False) == (None, "")
+         and _self_test_ends(require_first, done, "me", "c1", True) == (None, ""),
+         "a new commit, or --allow-repeat, lets the review through", "require_first over-refused")
+    want(_self_test_ends(require_first, done, None, "c1", False)[0] == 1
+         and _self_test_ends(require_first, done, "me", None, False)[0] == 1,
+         "an unknown poster or head is refused, never taken as no repeat",
+         "require_first took an unknown poster or head as no repeat")
+
+
 def _self_test_posting(want) -> None:
     """A stub gh on PATH answers each call from its arguments, so nothing leaves the machine."""
     import tempfile
@@ -378,6 +417,8 @@ def _self_test_posting(want) -> None:
             fh.write('#!/usr/bin/env bash\n[[ "$*" == *"--input -"* ]] && cat >/dev/null\n'
                      'case "$*" in\n'
                      '  *"pr view"*) echo \'{"headRefOid": "h2"}\' ;;\n'
+                     '  *"--paginate"*/reviews*) echo \'{"author": "me", "commit": "h2", '
+                     '"submitted_at": "T", "url": "U/r"}\' ;;\n'
                      '  */reviews*) echo \'{"html_url": "U/review"}\' ;;\n'
                      '  */comments/7/replies*) echo \'{"html_url": "U/reply7"}\' ;;\n'
                      '  *) echo "HTTP 404" >&2; exit 1 ;;\n'
@@ -396,6 +437,11 @@ def _self_test_posting(want) -> None:
                 fh.write('{"files": []}')
             want(pinned_index(index, "o/r#1", [], "o/r", "1") == ({"files": []}, "h2"),
                  "an index with no head pins the review to the PR's head", "the review was not pinned to the head")
+            want(reviews("o/r", "1") == [{"author": "me", "commit": "h2", "submitted_at": "T", "url": "U/r"}],
+                 "the PR's reviews are read with their author and commit", f"reviews read {reviews('o/r', '1')}")
+            want(reviewed_commit("h1", "o/r", "1") == "h1" and reviewed_commit(None, "o/r", "1") == "h2",
+                 "the commit checked for repeats is the pinned one, else the PR's head",
+                 "reviewed_commit picked the wrong commit")
             import contextlib
             import io
             out = io.StringIO()
@@ -429,6 +475,7 @@ def parsed_args() -> argparse.Namespace:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--drop-invalid", action="store_true")
     ap.add_argument("--allow-shared-anchor", action="store_true")
+    ap.add_argument("--allow-repeat", action="store_true")
     return ap.parse_args()
 
 
@@ -498,6 +545,28 @@ def require_unshared(comments: "list[dict]", known: "list[dict]",
             f"different defect on that line, pass --allow-shared-anchor.")
 
 
+def reviewed_commit(commit_id: "str | None", slug: str, number: str) -> "str | None":
+    """The commit this review is of: the one it pins, else the PR's head."""
+    return commit_id or head_sha(slug, number)
+
+
+def require_first(done: "list[dict]", poster: "str | None", commit: "str | None",
+                  allow: bool) -> None:
+    """Refuse a second review of one commit by one login unless it is asked for."""
+    if allow:
+        return
+    if not poster or not commit:
+        die("Cannot tell whether this review repeats one already posted: "
+            "the gh user or the PR's head is unknown.")
+    mine = repeats(done, poster, commit)
+    if mine:
+        lines = "\n".join(f"  - {r['submitted_at']} {r['url']}" for r in mine)
+        die(f"{poster} has already reviewed {commit[:12]}:\n{lines}\n"
+            f"Another session may have posted it after this review read the PR. "
+            f"Read it first; to post a second review of the same commit, pass "
+            f"--allow-repeat.")
+
+
 def post_replies(slug: str, number: str, replies: "list[dict]") -> "list[str]":
     """Post each reply under its thread, printing its URL; what did not post."""
     failed = []
@@ -555,6 +624,8 @@ def main() -> None:
     comments, invalid = split_findings(anchored, postable_lines(index))
     body = fold_invalid(body, invalid, args.drop_invalid)
     poster = viewer()
+    require_first(reviews(slug, number), poster, reviewed_commit(commit_id, slug, number),
+                  args.allow_repeat)
     known = threads(slug, number) if findings else []
     require_known(replies, known)
     require_unshared(comments, known, poster, args.allow_shared_anchor)

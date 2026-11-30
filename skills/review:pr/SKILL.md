@@ -65,7 +65,7 @@ jq -c '{prior, delta_range, blocking_others,
 
 - `prior: null` — a first pass. Proceed to §3.
 - `prior.stale: true` — **a second pass.** The PR has moved since you last reviewed it. `delta_range` is the range to read, `findings` are what you said last time, and each carries the `replies` it drew. `findings` sits at the top level of `"$D/prior.json"`, beside `prior`, not inside it. §4 has the rules.
-- `prior.stale: false` — you have already reviewed this exact commit. Say so, show what you concluded last time — the `body` of your latest entry in `.reviews[]` in `"$D/pr.json"`, since `prior` carries only its state, commit and time — and ask whether to re-review before doing the work again. Do not silently redo it, and do not bill for it twice.
+- `prior.stale: false` — you have already reviewed this exact commit. Say so, show what you concluded last time — the `body` of your latest entry in `.reviews[]` in `"$D/pr.json"`, since `prior` carries only its state, commit and time — and ask whether to re-review before doing the work again. Do not silently redo it, and do not bill for it twice. A re-review the user asks for posts with `--allow-repeat` (§6).
 - **The reviewers in `blocking_others`** still gate this merge. **Approving does not clear them, and it is not your place to.** When you believe such a block is unnecessary, state the mechanism and the evidence, address it to its author, and leave the decision with them (§5, Open questions).
 - **`others_threads`** is what §4 checks each finding against before calling it new.
 - **When your own prior review is a stale `CHANGES_REQUESTED` and its findings are now fixed, an `APPROVE` is what clears it; a `COMMENT` leaves it standing.**
@@ -349,7 +349,7 @@ D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
   --dry-run            # validate line anchors first; drop --dry-run to post
 ```
 
-`--index-file` is not optional. Invalid anchors abort with a list (fix the `line`), or pass `--drop-invalid` to fold them into the summary body instead. A reply that fails exits non-zero with the review already up; re-post only that reply. `--allow-shared-anchor` is only for a genuinely different defect on another reviewer's anchor. Run once with `--dry-run` to confirm the payload, then again without it. If it refuses on a moved head, re-run §1, §2 and §4 against the new head and re-check every finding.
+`--index-file` is not optional. Invalid anchors abort with a list (fix the `line`), or pass `--drop-invalid` to fold them into the summary body instead. A reply that fails exits non-zero with the review already up; re-post only that reply. `--allow-shared-anchor` is only for a genuinely different defect on another reviewer's anchor. A refusal naming your own review of the same commit means another session posted since §1: read that review and stop, unless the user asked to re-review this commit, which is what `--allow-repeat` is for. Run once with `--dry-run` to confirm the payload, then again without it. If it refuses on a moved head, re-run §1, §2 and §4 against the new head and re-check every finding.
 
 ### The review thread
 

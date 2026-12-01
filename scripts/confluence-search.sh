@@ -2,7 +2,7 @@
 # Search Confluence with CQL and print the matches as one JSON array.
 #
 # Usage:
-#   confluence-search.sh [--limit <n>] '<cql>'
+#   confluence-search.sh [--limit <n>] [--raw] '<cql>'
 #   confluence-search.sh --self-test   # pages over a stubbed API, no network
 #
 # Examples:
@@ -10,6 +10,9 @@
 #   confluence-search.sh --limit 50 'space = PA and title ~ "LPR"'
 #
 # Output: [{id, type, title, space, url}], in the order Confluence ranks them.
+# --raw prints each match as Confluence sends it, with its space and its
+# history expanded, so `.history.createdBy.accountId` and
+# `.history.createdDate` say who made it and when.
 # --limit caps the total returned (default 100). The search pages by the
 # opaque cursor Confluence puts in `_links.next`, followed until it is absent
 # or the limit is reached; a `start` offset is not used, because the API
@@ -25,6 +28,11 @@ case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, "
 PF="$HOME/.claude/scripts/project_file.sh"
 # shellcheck source=flag_value.sh
 . "$(dirname "${BASH_SOURCE[0]}")/flag_value.sh" || exit 1
+
+# expand — what each match carries beside itself: its history too when raw.
+expand() {
+  if [[ "${RAW:-0}" -eq 1 ]]; then echo space,history; else echo space; fi
+}
 
 # The paging is the contract, so the test runs this script against a stubbed
 # atlassian_curl: three results over two pages, a limit that stops inside the
@@ -67,19 +75,25 @@ STUB
   tap_is "the cursor is followed across pages" "$all" "$want_all"
   tap_is "--limit stops early" "$capped" "$want_capped"
   tap_like "a 400 exits 1 with Confluence's message" "$bad" "*Could not parse cql*"
+  raw=$("$self" --raw 'type = page' | jq -c 'map(.id), .[0].space.key, (.[0] | has("url"))')
+  tap_is "--raw keeps each match as sent, across pages" "$raw" $'["1","2","3"]\n"PA"\nfalse'
+  tap_is "--raw asks for the history beside the space" "$(RAW=1; expand)" 'space,history'
+  tap_is "the shaped form asks for the space alone" "$(RAW=0; expand)" 'space'
   tap_end
 fi
 
 LIMIT=100
+RAW=0
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --limit) flag_value "$@"; LIMIT="$2"; shift 2 ;;
+    --raw) RAW=1; shift ;;
     *) echo "Unknown flag: $1" >&2; exit 2 ;;
   esac
 done
 [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "--limit must be a positive integer" >&2; exit 2; }
 if [[ $# -ne 1 || -z "$1" ]]; then
-  echo "Usage: $0 [--limit <n>] '<cql>'" >&2
+  echo "Usage: $0 [--limit <n>] [--raw] '<cql>'" >&2
   exit 1
 fi
 CQL="$1"
@@ -101,17 +115,19 @@ fetch() {
   fi
 }
 
+SHAPE='._links.base as $base | .results[]
+       | {id, type, title, space: .space.key, url: ($base + ._links.webui)}'
+[[ "$RAW" -eq 1 ]] && SHAPE='.results[]'
+
 PAGE_SIZE=$(( LIMIT < 100 ? LIMIT : 100 ))
 fetch -G "${ATLASSIAN_SITE}/wiki/rest/api/content/search" \
   --data-urlencode "cql=${CQL}" --data-urlencode "limit=${PAGE_SIZE}" \
-  --data-urlencode "expand=space"
+  --data-urlencode "expand=$(expand)"
 while :; do
-  jq -c '._links.base as $base | .results[]
-         | {id, type, title, space: .space.key, url: ($base + ._links.webui)}' \
-    "$RESP" >> "$MATCHES"
+  jq -c "$SHAPE" "$RESP" >> "$MATCHES"
   next=$(jq -r '._links.next // empty' "$RESP")
   [[ -n "$next" && $(wc -l < "$MATCHES") -lt "$LIMIT" ]] || break
-  fetch "${ATLASSIAN_SITE}/wiki${next}&expand=space"
+  fetch "${ATLASSIAN_SITE}/wiki${next}&expand=$(expand)"
 done
 
 head -n "$LIMIT" "$MATCHES" | jq -s '.'

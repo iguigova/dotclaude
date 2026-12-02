@@ -1,10 +1,11 @@
 # dotclaude
 
-My Claude Code setup: the rules it works by, the skills it runs,
-and the tested scripts behind them. It mirrors `~/.claude`.
+My Claude Code setup: every rule names a script, every script tests itself,
+and a fact is deleted when its own check contradicts it. It mirrors
+`~/.claude`.
 
-[iguigova.github.io/dotclaude](https://iguigova.github.io/dotclaude/) walks
-through the loop and a day with it next to a plain setup, in pictures.
+Live at [iguigova.github.io/dotclaude](https://iguigova.github.io/dotclaude/):
+the loop and a day with it next to a plain setup, in pictures.
 
 | Path | What it holds |
 |---|---|
@@ -68,6 +69,14 @@ machine without one; the scripts resolve paths from `$HOME`.
 The selftest needs `git`, `python3` with `pytest`, `pytest-cov` and ReportLab, `shellcheck`
 and `uv`.
 
+## Edges
+
+- Nothing measures the outcome. The tests show each part works; nothing
+  shows the whole makes the work better.
+- Two sessions in one folder can trip over each other's half-finished edits.
+- The nightly memory check runs only while I'm logged in. A missed night
+  runs at the next login.
+
 ## How it is published
 
 `~/.claude` is a local-only repo, and everything here, this README and the
@@ -83,6 +92,6 @@ committed it, so a refusal is seen before the session ends.
 Every push then runs the selftest on GitHub, in `.github/workflows/selftest.yml`,
 and a push to `main` publishes the page from that commit.
 
-## License
+## Licence
 
-MIT
+MIT. See [LICENSE](LICENSE).

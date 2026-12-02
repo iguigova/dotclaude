@@ -59,7 +59,10 @@ the message
 line that starts with a typed ``•`` or ``–``, which would post as a
 character. So is a bare ``@name`` outside code: Slack posts it as text and
 tags nobody. A tag is ``<@U…>``, the form ``slack_thread.py`` lists for each
-person in its People block; a literal ``@`` goes in backticks.
+person in its People block; a literal ``@`` goes in backticks. So is a text
+that reads as a wall, as ``wall_check.py`` measures it: a paragraph or an
+unstructured text at its upper bound is refused, and one over its lower bound
+is sent with a warning on stderr.
 A ``post`` or ``edit`` from a Claude session that has not loaded the
 draft skill is refused by ``draft_gate.py`` and exits 1; ``--dry-run``,
 ``delete``, ``react`` and ``unreact`` are never refused.
@@ -78,6 +81,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import wall_check
 from resolve import script, secret_path
 from tap import Tap
 
@@ -138,6 +142,11 @@ def text_of(path):
     if over:
         raise SlackError(f'{path} has {"; ".join(over)}; Slack refuses '
                          f'such a table, so split it across messages')
+    refusals, warnings = wall_check.judge(text)
+    for line in warnings:
+        print(f'slack_post: warning: {line}', file=sys.stderr)
+    if refusals:
+        raise SlackError(f'{path}: {" ".join(refusals)} Nothing sent.')
     return text
 
 
@@ -663,6 +672,10 @@ def self_test(tmp):
     check('text over the block limit is refused', True, refused(long_))
     check('a typed bullet is refused', True, refused(typed))
     check('the sample is accepted', False, refused_text(tmp, SAMPLE))
+    check('a paragraph at the wall bound is refused', True,
+          refused_text(tmp, ' '.join(['word'] * wall_check.PARAGRAPH.sent_back)))
+    check('a paragraph under the wall bound is accepted', False,
+          refused_text(tmp, ' '.join(['word'] * 70)))
     check('a bare @name is refused', True, refused_text(tmp, '@alex hi'))
     check('a bare @name mid-sentence is found', ['@alex'],
           bare_mentions('Thanks, @alex.'))

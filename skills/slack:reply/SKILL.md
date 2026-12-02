@@ -53,7 +53,7 @@ The recommendation says whether the defect needs a quick fix on this ticket, and
 
 ## 5. Write the thread reply
 
-Write the reply with `draft`, to `<scratchpad>/reply.md`. With a ticket it is a short summary in the asker's words, holding what to do, why it happens and how many are affected, with `{{comment_url}}` where the link to the ticket comment goes. A table holds rows of the same kind, such as counts by permit. Without a ticket it holds the full answer. The asker knows the product, not the code: when the setting they asked about is not the one that matters, the reply says what it does instead. `file:line`, SQL and internal ids stay in the comment and the terminal, never in the reply.
+Write the reply with `draft`, to `<scratchpad>/reply.md`. With a ticket it is about three sentences in the asker's words: the cause, who is affected in one clause, and where the fix stands, ending on `{{comment_url}}` as the link to the ticket comment. The counts, tables and per-person detail stay in the comment, and it opens on its answer, not on "I looked into this". When the comment is waiting on someone who has not been asked, such as a ticket with no owner and a deadline, the reply ends on one line that asks that person, tagged, and nobody else. Without a ticket it holds the full answer. The asker knows the product, not the code: when the setting they asked about is not the one that matters, the reply says what it does instead. `file:line`, SQL and internal ids stay in the comment and the terminal, never in the reply.
 
 ## 6. Confirm, then post
 

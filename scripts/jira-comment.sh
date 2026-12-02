@@ -26,6 +26,9 @@
 # Wiki markup reference: h3. heading, *bold*, {{code}}, [text|url], * bullet,
 # # numbered, ||th||th|| / |td|td| tables, {code}…{code} blocks.
 # jira-wiki-check.sh refuses a body whose {{…}} span holds an unescaped { } [ ] or --.
+# wall_check.py refuses a body that reads as a wall: a paragraph, or a text with
+# no list, table or heading, at the bounds its --help states. A body over the
+# lower bound goes out with a warning on stderr.
 #
 # Prints the comment JSON (its id is .id). Exit 0 on HTTP 200/201; non-zero
 # otherwise, with the HTTP status and response on stderr. Before sending,
@@ -90,6 +93,10 @@ if [[ "$SELF_TEST" -eq 1 ]]; then
     "$self" --dry-run XYZ-0 < <(printf '{{{"a":1}}}')
   tap_fails "a third positional argument is refused" \
     "$self" --dry-run XYZ-0 /dev/stdin extra < <(printf 'x')
+  tap_fails "a paragraph at the wall bound is refused" \
+    "$self" --dry-run XYZ-0 < <(printf 'word %.0s' $(seq 1 122))
+  tap_run "a paragraph under the wall bound goes out" \
+    "$self" --dry-run XYZ-0 < <(printf 'word %.0s' $(seq 1 121))
   gate_dir=$(mktemp -d) || exit 2; trap 'rm -rf "$gate_dir"' EXIT
   st=0; err=$(printf 'x' | CLAUDE_CODE_SESSION_ID=st DRAFT_GATE_DIR="$gate_dir" "$self" XYZ-0 2>&1 >/dev/null) || st=$?
   tap_is "a session that has not loaded draft is refused before anything is sent" \
@@ -124,6 +131,7 @@ fi
 [[ -n "$(jq -r '.body | gsub("\\s"; "")' <<<"$PAYLOAD")" ]] \
   || { echo "Refusing to write an empty comment to ${ISSUE}" >&2; exit 1; }
 jq -r '.body' <<<"$PAYLOAD" | "$("$PF" --script jira-wiki-check.sh)"
+jq -r '.body' <<<"$PAYLOAD" | "$("$PF" --script wall_check.py)"
 
 if [[ -n "$EDIT_ID" ]]; then
   METHOD=PUT ENDPOINT=/rest/api/2/issue/${ISSUE}/comment/${EDIT_ID}

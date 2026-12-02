@@ -39,7 +39,9 @@ Production SQL runs through the project's `prod_sql.sh` verb: SQL in, rows out, 
 
 Find the asker's records and check that they are set up as the screenshot shows. Then look at what the system actually did with them, for example the records a setting produced in the last 30 days, grouped by the field the question is about.
 
-Every count in the answer carries its query and the date it was run. Anything you could not explain is reported as untraced, never guessed at.
+Measure the scale over everything the same code path covers, such as every office, zone or plan of the customer, not only the asker's: the asker's own record is one case, and the scope next to it may be worse.
+
+Every count in the answer carries its query and the date it was run. A question you cannot yet explain is traced further, by a query or a code path, before the reply is written. Only what stays out of reach is reported as untraced, and never guessed at.
 
 ## 4. Write the reply
 
@@ -53,9 +55,15 @@ A claim about the present (today, now, currently, every) rests on a measurement 
 "$(~/.claude/scripts/project_file.sh --script slack_post.py)" post <channel> <scratchpad>/reply.md --thread <thread-ts>
 ```
 
-## 6. Close
+## 6. Update the ticket
+
+The thread's ticket is the key the card carries, else a `jira-search.sh` on the card's summary, and the delivery ticket when a support ticket links to one. After the reply is posted, comment on it, and leave the description as it is. Write the comment with `draft`, with the cause as a mechanism and its evidence, the scale, a numbered recommendation, and a list of what is not traced.
+
+The recommendation says whether the defect needs a quick fix on the ticket itself, and by when: before the next run of the job that triggers it. It says which findings need a ticket of their own: a feature request or a separate defect is created through the project's ticket helper in the Definition of Ready's shape and linked from the comment. A finding that gets no ticket says why. The user approves the comment and each new ticket in the question dialog.
+
+## 7. Close
 
 - Journal it: `"$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "<TICKET> <topic>" -b "<the answer>" -b "<the evidence>" -b "<the reply's permalink>"`. A finding that needs work, such as a defect the trace turned up, is a note (`-n`), and becomes a ticket through `/notes`.
 - Name the session: tell the user to run `/rename <title>`, with the journal entry's title word for word, ticket key first (`ABC-123 <topic>`), so the two match. `/rename` is a built-in command and only the user can run it.
-- The ticket in the title is the one the thread belongs to: the key the card carries, else a `jira-search.sh` on the card's summary, and the delivery ticket when a support ticket links to one. A thread with no ticket takes the customer's name in its place.
+- The ticket in the title is the one from §6. A thread with no ticket takes the customer's name in its place.
 - Say it is a safe point to `/compact`: the answer, its evidence and the permalink are in the journal.

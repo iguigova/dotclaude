@@ -55,6 +55,7 @@ A claim about the present (today, now, currently, every) rests on a measurement 
 
 ## 6. Close
 
-- Journal it: `"$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "<KEY or customer> <topic>" -b "<the answer>" -b "<the evidence>" -b "<the reply's permalink>"`. A finding that needs work, such as a defect the trace turned up, is a note (`-n`), and becomes a ticket through `/notes`.
-- Name the session: tell the user to run `/rename <topic>`, using the same topic as the journal entry so the two match. `/rename` is a built-in command and only the user can run it.
+- Journal it: `"$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "<TICKET> <topic>" -b "<the answer>" -b "<the evidence>" -b "<the reply's permalink>"`. A finding that needs work, such as a defect the trace turned up, is a note (`-n`), and becomes a ticket through `/notes`.
+- Name the session: tell the user to run `/rename <title>`, with the journal entry's title word for word, ticket key first (`ABC-123 <topic>`), so the two match. `/rename` is a built-in command and only the user can run it.
+- The ticket in the title is the one the thread belongs to: the key the card carries, else a `jira-search.sh` on the card's summary, and the delivery ticket when a support ticket links to one. A thread with no ticket takes the customer's name in its place.
 - Say it is a safe point to `/compact`: the answer, its evidence and the permalink are in the journal.

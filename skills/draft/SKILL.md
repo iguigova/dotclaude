@@ -129,6 +129,13 @@ reader what the request asked for without it, the sentence goes. Check
 that no two bullets contradict, and that nothing the reader already has
 is repeated.
 
+Then run the `voice` skill on the text, handing it what the reader has
+just read as its reader: the thread's last messages, or the ticket's
+latest comments. Rewrite each passage it returns, and run it again on
+the final wording, a wording the user changes included. A suggestion
+that adds what Length strikes is declined. A text written only for this
+chat skips it.
+
 Then check every number, name, date and link against its source, and
 check them again after the last edit: an edit can make a checked
 sentence false, and a moved sentence can lose the scope it was true in.

@@ -321,8 +321,11 @@ def self_test_masks(t: Tap) -> None:
 
 
 def self_test_groups(t: Tap) -> None:
-    def dead(stat: Path) -> bool:
-        return not stat.exists() or stat.read_text().split(") ")[1].startswith("Z")
+    def dead(stat: Path) -> bool:  # the process can end before the open or during the read, so the read is the check
+        try:
+            return stat.read_text().split(") ")[1].startswith("Z")
+        except (FileNotFoundError, ProcessLookupError):
+            return True
 
     def gone(pid_file: Path) -> bool:
         """A kill lands a moment after it is sent, so the process gets five seconds to die."""

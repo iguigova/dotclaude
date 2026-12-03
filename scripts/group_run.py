@@ -158,10 +158,10 @@ def self_test_gone(pid_file) -> bool:
 
     stat, deadline = Path(f"/proc/{int(pid_file.read_text())}/stat"), time.monotonic() + 5
 
-    def dead():  # the stat file can vanish between any check and the read, so the read is the check
+    def dead():  # the process can end before the open or during the read, so the read is the check
         try:
             return stat.read_text().split(") ")[1].startswith("Z")
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             return True
 
     while not dead() and time.monotonic() < deadline:

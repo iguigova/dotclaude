@@ -126,7 +126,7 @@ The gate must pass, and each §2 failure must be resolved locally **before** you
 
 ## 7. Post a reply per finding (auto-post)
 
-Load the `draft` skill with the Skill tool before writing the first reply: `gh_pr_reply.py` refuses to send until it is loaded. Write each reply body to a file in the PR's working directory, so the drafts stay keyed to the PR, then post it:
+Load the `draft` skill with the Skill tool before writing the first reply. Write each reply body to a file in the PR's working directory, so the drafts stay keyed to the PR, then post it:
 
 ```bash
 D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
@@ -200,7 +200,7 @@ Stop looping after two rounds that fail to move the score, or when what remains 
 
 Show the line it prints.
 
-- When a colleague's review was among what this run answered, offer `/request:review <TICKET>`. Their review predates the push, so it lists them under `rereview`, and the request for another look goes as a reply in the ticket's review thread.
+- When a colleague's review was among what this run answered, offer `/review:ping <TICKET>`. Their review predates the push, so it lists them under `rereview`, and the request for another look goes as a reply in the ticket's review thread.
 
 ## Notes
 

@@ -1,5 +1,5 @@
 ---
-name: request:review
+name: review:ping
 description: "Ask the team to review a ticket's open pull requests, in one Slack thread per ticket: find the ticket's earlier review post in the project's review channel, list every open PR that names the ticket, and post a new request, or reply in that thread for a new PR or a re-review after changes, once the user approves the text. Use when the user asks to post, share or send a ticket's PRs for review, to request a review or a re-review in the team channel, or to tell the review thread that comments were addressed."
 argument-hint: "<TICKET-KEY>   (omit to use the ticket the session is working)"
 ---
@@ -41,7 +41,7 @@ A **reply** in the thread:
 
 ## 3. Post after approval
 
-Show the final text and ask in the question dialog whether to post it. Once it is approved:
+Confirm the text as `draft`'s "Check, then post" says, then post it:
 
 ```bash
 "$(~/.claude/scripts/project_file.sh --script review_request_state.py)" send <KEY> <file> --expect <next from step 1>

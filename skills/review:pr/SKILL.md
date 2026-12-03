@@ -373,7 +373,7 @@ The `ts` is the chosen thread's, from `thread` or `earlier`. The emoji follows t
 
 ### Posted text
 
-Load the `draft` skill before writing any of it: the summary body, each inline comment, each reply and the ticket comment (§7). `draft_gate.py` refuses the post until it is loaded. What gets posted is an executive summary written fresh for the author. It is never the chat review pasted in: the mechanism walkthroughs, evidence, `★ Insight` blocks and severity codes (C1, M2) stay in chat.
+Load the `draft` skill before writing any of it: the summary body, each inline comment, each reply and the ticket comment (§7). What gets posted is an executive summary written fresh for the author. It is never the chat review pasted in: the mechanism walkthroughs, evidence, `★ Insight` blocks and severity codes (C1, M2) stay in chat.
 
 The **summary body** is one line per finding plus the two sections that tell the author where the review's authority ends — roughly 20–25 lines:
 
@@ -438,7 +438,7 @@ D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
   [--review <review url>] [--must-fix "<one line>"]… < "$D/ticket-prs.jsonl" > "$D/ticket-comment.wiki"
 ```
 
-`--review` is left out when §6 posted nothing. Each `--must-fix` is a **Must fix before merge** line of the posted body, written for the ticket's readers under the `draft` skill. Show the comment and ask in the question dialog whether to post it. Once approved, read the ticket again, then post it and show the comment id:
+`--review` is left out when §6 posted nothing. Each `--must-fix` is a **Must fix before merge** line of the posted body, written for the ticket's readers under the `draft` skill. Confirm the comment as `draft`'s "Check, then post" says, then post it and show the comment id:
 
 ```bash
 D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)

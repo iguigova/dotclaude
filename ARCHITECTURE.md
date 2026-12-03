@@ -325,9 +325,9 @@ token reads it through `project_file.sh` and `secret_file.sh`:
 ### Workflows
 
 The skills a person asks for by name: `review:pr`, `review:bot`,
-`request:review`, `timelog`, `draft`, `voice`, `audit`, `benchmark`,
-`normative`, `gist`, `inventory`, `recap`, `journal`, `notes`,
-`standup`, `postmortem`, `slack:reply`, `team-health`, `ticket` and `qa`. Most are methods over the verbs above. `skill_triggers.json` holds the cases that say
+`review:ping`, `review:thread`, `timelog`, `draft`, `voice`, `audit`,
+`benchmark`, `normative`, `gist`, `inventory`, `recap`, `journal`,
+`notes`, `standup`, `postmortem`, `team-health`, `ticket` and `qa`. Most are methods over the verbs above. `skill_triggers.json` holds the cases that say
 when each should fire, and `scripts/skill_trigger_test.py` runs them.
 
 ### Publishing

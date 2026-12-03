@@ -31,7 +31,8 @@ them, and what they cannot see, is the work of this skill.
    states, and that a routine "thanks" or a neutral bug report is `neu`.
    It labels by judgment, line by line, never by keyword. Spot-check a
    dozen of its labels yourself before you join them.
-4. `team_metrics.py <scratch>/data --period … --count … --end … [--groups …] --out <scratch>/metrics.json`.
+4. `team_metrics.py` over `<scratch>/data`, with the periods and groups
+   from §1, into `<scratch>/metrics.json`; its `--help` states the flags.
 
 ## 3. Read before you write
 

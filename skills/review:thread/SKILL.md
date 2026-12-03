@@ -1,14 +1,14 @@
 ---
-name: slack:reply
-description: "Answer a question asked in a Slack thread — usually a product or support question about how a setting behaves — from the code on the default branch and live production data. The full answer is a comment on the thread's ticket and the thread gets a short summary linking it, both posted after one confirmation. User-invoked via `/slack:reply [permalink]`, or when the user hands over a Slack thread link and asks for help answering it."
+name: review:thread
+description: "Answer a question asked in a Slack thread — usually a product or support question about how a setting behaves — from the code on the default branch and live production data. The full answer is a comment on the thread's ticket and the thread gets a short summary linking it, both posted after one confirmation. User-invoked via `/review:thread [permalink]`, or when the user hands over a Slack thread link and asks for help answering it."
 argument-hint: <slack-permalink>
 ---
 
-# /slack:reply — answer a Slack thread from code and data
+# /review:thread — answer a Slack thread from code and data
 
 Answer the thread at $ARGUMENTS.
 
-An answer says what to do, then how the thing works. Every claim in it traces to code on the default branch, a production measurement or a file the asker attached, matched against them. When the thread belongs to a ticket, the full answer is a comment on the ticket and the thread gets a short summary that links to it. A thread with no ticket gets the full answer as its reply. Nothing is posted until the user approves the text.
+An answer says what to do, then how the thing works. Every claim in it traces to code on the default branch, a production measurement or a file the asker attached, matched against them.
 
 ## 1. Read the thread
 
@@ -65,7 +65,7 @@ With a ticket, one script posts both, the comment first because the reply needs 
 "$(~/.claude/scripts/project_file.sh --script thread_answer.sh)" <ticket> <scratchpad>/comment.wiki <channel> <scratchpad>/reply.md --thread <thread-ts>
 ```
 
-A correction replaces what is posted, with `--edit-comment <id> --edit-reply <ts>` in place of `--thread`, so the thread never holds the answer twice. Without a ticket the reply goes alone with `slack_post.py post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
+A correction replaces what is posted, in place, as `thread_answer.sh --help` states. Without a ticket the reply goes alone with `slack_post.py post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
 
 ## 7. Close
 

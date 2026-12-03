@@ -24,7 +24,7 @@ The bullets below are the task list. Seed it with `TaskCreate`, one task per bul
 A ticket whose record says `type: Triage` asks a question, and its answer is the deliverable. Nothing is built under it: no branch, no commit, no PR.
 
 - Run §1 in full, except the post-mortem question, which waits until the answer names a cause.
-- Answer in place of §2–§4, written and posted as `/slack:reply` §4–§6 say: the full answer as a comment on this ticket, and a short summary in the Slack thread the ticket links, with a link to the comment, after the user approves both texts. A ticket with no thread gets the comment alone.
+- Answer in place of §2–§4, written and posted as `/review:thread` §4–§6 say. A ticket with no thread gets the comment alone.
 - An answer that has not found the cause names what the data rules out, what no source read can see, and who holds a source that can. Ask that person for it with the `input` moment (§Throughout).
 - A fix the answer calls for is a ticket of its own, created through `"$(~/.claude/scripts/project_file.sh --script jira-create.sh)"` and linked to this one, and worked with its own `/ticket`.
 - Close with §5.
@@ -57,12 +57,12 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 - Pass the gate: `"$(~/.claude/scripts/project_file.sh --script ci_gate.py)" <repo>`.
 - When the PRs are open for review: `"$(~/.claude/scripts/project_file.sh --script jira-progress.sh)" <KEY> review --pr <url>…` (§Throughout).
 - Review, once the PR settles (`"$(~/.claude/scripts/project_file.sh --script gh-pr-bot-fetch.sh)" --wait` exits 0 and `.gate.checks.pending` is empty in what `gh-pr-fetch.sh` writes): `/review:pr` on every PR, the author's own included, then `/review:bot` to answer the bot and that review together. On a colleague's PR, `/review:pr` alone.
-- Once `/review:bot` has answered a colleague's review: `/request:review <KEY>` asks them, in the ticket's thread, to take another look.
+- Once `/review:bot` has answered a colleague's review: `/review:ping <KEY>` asks them, in the ticket's thread, to take another look.
 
 ## 4. Test
 
 - QA: `/qa <KEY>`, after §3's reviews, so the evidence is for the head the team will review.
-- Once QA's evidence is posted: `/request:review <KEY>` asks the team in the review channel. It keeps one thread per ticket, so a later PR or a re-review is a reply in that thread.
+- Once QA's evidence is posted: `/review:ping <KEY>` asks the team in the review channel. It keeps one thread per ticket, so a later PR or a re-review is a reply in that thread.
 - Acceptance: fixtures and replies for the tester, through `/draft`.
 
 ## 5. Close

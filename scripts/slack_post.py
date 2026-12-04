@@ -59,7 +59,9 @@ the message
 line that starts with a typed ``•`` or ``–``, which would post as a
 character. So is a bare ``@name`` outside code: Slack posts it as text and
 tags nobody. A tag is ``<@U…>``, the form ``slack_thread.py`` lists for each
-person in its People block; a literal ``@`` goes in backticks.
+person in its People block; a literal ``@`` goes in backticks. So is a
+bare ticket key such as ``ABC-123`` outside code and outside a link: write
+it as ``[ABC-123](url)``, or in backticks when it names no ticket.
 A ``post`` or ``edit`` from a Claude session that has not loaded the
 draft skill is refused by ``draft_gate.py`` and exits 1; ``--dry-run``,
 ``delete``, ``react`` and ``unreact`` are never refused.
@@ -101,6 +103,10 @@ TABLE_ROWS, TABLE_CELLS, TABLE_CHARS = 100, 20, 10000
 # An @ that starts a word: not an email's, a URL path's, or a <@U…> tag's.
 BARE_MENTION = re.compile(r'(?<![\w<@/.])@[A-Za-z](?:[\w.-]*\w)?')
 INLINE_CODE = re.compile(r'`[^`\n]*`')
+# A ticket key: a project prefix, a hyphen and a number, as a whole word.
+TICKET_KEY = re.compile(r'\b[A-Z][A-Z0-9]+-\d+\b')
+# What already makes a key a link or a tag: [text](url), a URL, or <…>.
+LINKED = re.compile(r'\[[^\]\n]*\]\([^)\n]*\)|https?://\S+|<[^>\n]*>')
 
 
 class SlackError(Exception):
@@ -134,6 +140,11 @@ def text_of(path):
                          f'text and tags nobody; write <@U…> from '
                          f'slack_thread.py\'s People block, or put a literal '
                          f'@ in backticks')
+    keys = bare_ticket_keys(text)
+    if keys:
+        raise SlackError(f'{path} has {", ".join(keys)}, a ticket key that '
+                         f'is not a link; write [KEY](its URL), or put the '
+                         f'key in backticks if it names no ticket')
     over = over_limits(table_rows(text))
     if over:
         raise SlackError(f'{path} has {"; ".join(over)}; Slack refuses '
@@ -141,15 +152,26 @@ def text_of(path):
     return text
 
 
-def bare_mentions(markdown):
-    """Each bare @name outside fenced and inline code, in order."""
-    found, fenced = [], False
+def prose_lines(markdown):
+    """Each line outside fenced code, with its inline code removed."""
+    fenced = False
     for line in markdown.splitlines():
         if FENCE.match(line):
             fenced = not fenced
         elif not fenced:
-            found += BARE_MENTION.findall(INLINE_CODE.sub('', line))
-    return found
+            yield INLINE_CODE.sub('', line)
+
+
+def bare_mentions(markdown):
+    """Each bare @name outside fenced and inline code, in order."""
+    return [name for line in prose_lines(markdown)
+            for name in BARE_MENTION.findall(line)]
+
+
+def bare_ticket_keys(markdown):
+    """Each ticket key outside code, links and tags, in order."""
+    return [key for line in prose_lines(markdown)
+            for key in TICKET_KEY.findall(LINKED.sub('', line))]
 
 
 def over_limits(rows):
@@ -669,6 +691,16 @@ def self_test(tmp):
     check('a tag, an email, a URL and code are no bare @name', [],
           bare_mentions('<@U00000000> a@example.com https://x.io/@u `@x`\n'
                         '```\n@y\n```'))
+    check('a bare ticket key is refused', True,
+          refused_text(tmp, 'I opened ABC-11 for it.'))
+    check('a bare key mid-sentence is found', ['ABC-11', 'XYZ-12'],
+          bare_ticket_keys('Opened ABC-11 and XYZ-12.'))
+    check('a linked key, a URL, a tag and code are no bare key', [],
+          bare_ticket_keys('[ABC-1](https://x.io/browse/ABC-1) '
+                           '<https://x.io/ABC-2|ABC-2> https://x.io/ABC-3 '
+                           '<@U00000000> `ABC-4`\n```\nABC-5\n```'))
+    check('a linked key is accepted', False,
+          refused_text(tmp, 'See [ABC-1](https://x.io/browse/ABC-1).'))
     check('a missing image is refused', True, image_refused(tmp, None))
     check('an empty image is refused', True, image_refused(tmp, b''))
     check('an image with bytes is read', False,

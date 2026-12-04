@@ -131,8 +131,10 @@ is repeated.
 
 Then run the `voice` skill on the text, handing it what the reader has
 just read as its reader: the thread's last messages, or the ticket's
-latest comments. Rewrite each passage it returns, and run it again on
-the final wording, a wording the user changes included. A suggestion
+latest comments. The brief holds the text and that reader and nothing
+else: a note on what the author kept or struck on purpose answers the
+check before it runs. Rewrite each passage it returns, and run it again
+on the final wording, a wording the user changes included. A suggestion
 that adds what Length strikes is declined. A text written only for this
 chat skips it.
 

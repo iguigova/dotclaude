@@ -40,7 +40,10 @@ rules below are what an update adds to them.
   it to decide or act, and no further. Leave out how it was found.
 - Every claim rests on evidence read for this draft: a query result, a
   file and line, a log, a link. The evidence sits beside its claim: a
-  count with its date, a link.
+  count with its date, a link. The date is stated once, in the opening
+  line, for every count under it. A bullet keeps its own date only when
+  the date is the answer (a window, a ship date, an event the reader
+  asked about). A clock time is never given to the minute.
 - A fact that cannot be confirmed now is left out, or marked
   unconfirmed with who can confirm it.
 - A problem is stated by its cause, with the evidence for it, not by

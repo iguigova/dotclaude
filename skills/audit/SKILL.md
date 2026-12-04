@@ -43,17 +43,19 @@ An audit judges what was read, never what was recalled.
 1. **The subject, as read** — each file, answer or output judged, so the
    reader sees what the findings cover.
 2. **Findings, numbered, most severe first.** Each states the mechanism, then
-   the defect, then the fix proposed. The report ends by asking, in one
-   multi-select question dialog, which findings to apply: one option per
-   finding, named by its number.
+   the defect, then the fix proposed. When there are findings, the report
+   ends by asking, in one question dialog, which to apply: one option per
+   finding, named by its number, in multi-select questions of two to four
+   options each. A lone finding is asked as apply or leave it.
 3. **Checked and clean** — each credo line that held and the look-alikes
    cleared, so silence means checked rather than skipped.
 4. **In an ideal world** — the larger change, unnumbered, so it is never
    approved by accident.
 
 The report is a subject too. Before sending it, audit it as a draft against
-this skill. Fix the draft, never the subject, then end the report with one
-line naming what that self-check changed, or that it changed nothing.
+this skill. Fix the draft, never the subject, then end the report's text,
+before the question dialog, with one line naming what that self-check
+changed, or that it changed nothing.
 
 ## Rules
 

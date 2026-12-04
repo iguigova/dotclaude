@@ -50,7 +50,7 @@ Post the comment:
 - **API steps.** Make each call with `curl` against the environment and quote the status and the response fields in *Observed*.
 - **Browser steps.** Drive them with Playwright, saving each screenshot in the folder the Playwright server is allowed to write to. Read the page with `browser_evaluate` so the evidence quotes text and `href` values exactly.
 - **When a result differs from the instructions:**
-  - The instructions were wrong: correct them. If no one has acted on the comment yet, edit it in place (`jira-comment.sh --edit <id> <KEY> <file.wiki>`) and rerun. Otherwise post a correction.
+  - The instructions were wrong: correct them. If no one has acted on the comment yet, edit it in place (`"$(~/.claude/scripts/project_file.sh --script jira-comment.sh)" --edit <id> <KEY> <file.wiki>`) and rerun. Otherwise post a correction.
   - The product misbehaved: decide whether the fix caused it. Read the same code on the default branch. If it is there too, the problem existed before the fix. Record it in the evidence. Do not fail the fix for it.
 - **Both comments are normative.** They state the current steps and results. Never mention earlier drafts, discarded runs or in-place corrections.
 

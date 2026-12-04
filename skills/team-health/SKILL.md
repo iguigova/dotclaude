@@ -22,16 +22,17 @@ them, and what they cannot see, is the work of this skill.
 
 ## 2. Collect and measure
 
-1. `team_metrics_fetch.py <scratch>/data --from <start> --to <end>`. It
-   runs for minutes, so run it in the background.
-2. `team_sentiment_sample.py <scratch>/data …` with the same periods.
+1. `"$(~/.claude/scripts/project_file.sh --script team_metrics_fetch.py)" <scratch>/data --from <start> --to <end>`.
+   It runs for minutes, so run it in the background.
+2. `"$(~/.claude/scripts/project_file.sh --script team_sentiment_sample.py)" <scratch>/data …`
+   with the same periods.
    Exclude any group whose tone is not the question.
 3. **Label blind.** Hand the blind file to a fresh agent, never the key.
    Tell it the labels and the pressure flag the sampler's `--help`
    states, and that a routine "thanks" or a neutral bug report is `neu`.
    It labels by judgment, line by line, never by keyword. Spot-check a
    dozen of its labels yourself before you join them.
-4. `team_metrics.py` over `<scratch>/data`, with the periods and groups
+4. `"$(~/.claude/scripts/project_file.sh --script team_metrics.py)"` over `<scratch>/data`, with the periods and groups
    from §1, into `<scratch>/metrics.json`; its `--help` states the flags.
 
 ## 3. Read before you write
@@ -59,6 +60,6 @@ A count is a finding only once you know what it is made of.
    then each claim with its number and period, then what the data cannot
    see. Meetings, 1:1s and how people feel are invisible to it, and only
    a survey measures the last.
-2. `team_metrics_page.py <scratch>/metrics.json --title "<two to four words>" --notes <notes> --out <scratch>/team-health.html`,
+2. `"$(~/.claude/scripts/project_file.sh --script team_metrics_page.py)" <scratch>/metrics.json --title "<two to four words>" --notes <notes> --out <scratch>/team-health.html`,
    then publish that file as a private artifact.
 3. Run `/audit` on the page before handing it over.

@@ -20,7 +20,9 @@ on the code a change touched.
 Mutation runs per kind of file:
 
   self-tested script  a .sh or .py that offers --self-test (a .sh that offers
-                      none fails, having no test): this script's
+                      none fails, having no test, unless its changed lines
+                      hold no mutant, such as a comment or a plain command
+                      call): this script's
                       mutator, run against the script's own --self-test, which
                       passes only by exiting 0 with a TAP plan and no failed
                       case. Its test code, a self_test function or an
@@ -119,7 +121,7 @@ from tap import Tap  # noqa: E402
 from group_run import stopping_on_signal  # noqa: E402
 from change_gate_base import Change, FIXTURE_SH, TEST_FILE, Verdict, changes, default_base, git, is_self_tested, self_test_env, self_test_files, self_test_moves, self_test_repo, self_test_run  # noqa: E402
 from change_gate_complexity import check_complexity, over_limit, self_test_shell_ccn  # noqa: E402
-from change_gate_mutator import self_test_copies, self_test_edges, self_test_stamps, self_test_masks, self_test_mutants  # noqa: E402
+from change_gate_mutator import mutants_of, self_test_copies, self_test_edges, self_test_stamps, self_test_masks, self_test_mutants  # noqa: E402
 from change_gate_scripts import mutate_python, mutate_self_tested, mutate_with_command, self_test_python, self_test_reuse, self_test_scripts, self_test_side_by_side  # noqa: E402
 from change_gate_tools import dart_lived, gremlins_lived, mutate_dart, mutate_go, mutate_js, mutate_rust, self_test_tools, stryker_lived  # noqa: E402
 
@@ -163,7 +165,7 @@ def npm_test(repo: Path) -> list[str]:
 def run_language(repo: Path, base: str, language: str, files: list[Change], options: "Options", verdict: Verdict) -> None:
     names, command = ", ".join(c.path for c in files), options.tests.get(language, [])
     if language == "shell":
-        return verdict.fail(f"shell: {names} offers no --self-test, so no test can kill a mutant")
+        return check_untested_shell(repo, files, verdict)
     command = command or (npm_test(repo) if language == "js" else [])
     if language in ("ruby", "clojure", "haskell", "js") and not command:
         return verdict.fail(f"{language}: no --test {language}=<command> for {names}", *NO_COMMAND.get(language, ()))
@@ -176,6 +178,15 @@ def run_language(repo: Path, base: str, language: str, files: list[Change], opti
     if language in runners:
         return runners[language]()
     return verdict.fail(f"{language}: no mutation runner, so {names} cannot pass", "fix: add one to change_gate.py")
+
+
+def check_untested_shell(repo: Path, files: list[Change], verdict: Verdict) -> None:
+    """A shell file with no self-test passes only while its changed lines hold no mutant to kill."""
+    found = [m for c in files for m in mutants_of(repo, c, "shell")]
+    if found:
+        names = ", ".join(sorted({m.path for m in found}))
+        return verdict.fail(f"shell: {names} offers no --self-test, so no test can kill a mutant")
+    return verdict.ok(f"shell: {', '.join(c.path for c in files)}: no mutant on a changed line")
 
 
 @dataclasses.dataclass
@@ -327,9 +338,13 @@ def self_test_refusals(t: Tap) -> None:
         self_test_files(repo, {"m.rb": "def f(a) = a > 1\n"})
         status, out = self_test_run(repo, "--check", "mutation")
         t.check(status == 1 and "ruby: no --test ruby=<command>" in out, "a Ruby change with no test command fails", out)
-        self_test_files(repo, {"s.sh": "echo $(( 1 + 1 ))\n"})
+        self_test_files(repo, {"s.sh": "[[ \"$1\" -gt 1 ]] && echo big\n"})
         status, out = self_test_run(repo, "--check", "mutation")
         t.check(status == 1 and "shell: s.sh offers no --self-test" in out, "a shell script with no self-test fails, naming why", out)
+        self_test_files(repo, {"s.sh": "# seeds the stack\nsecret \"a/b\" value\n"})
+        status, out = self_test_run(repo, "--check", "mutation")
+        t.check(status == 0 and "s.sh: no mutant on a changed line" in out,
+                "a shell file with no self-test passes while its changed lines hold no mutant", out)
         self_test_files(repo, {"p.cs": "class P {}\n"})
         status, out = self_test_run(repo, "--check", "mutation")
         t.check(status == 1 and "csharp: no mutation runner" in out, "a language with no runner fails, never skips", out)

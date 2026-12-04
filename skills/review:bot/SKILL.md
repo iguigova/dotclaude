@@ -33,7 +33,7 @@ Under plan mode, pass `--no-name`; its header states when else.
 "$(~/.claude/scripts/project_file.sh --script gh-pr-bot-fetch.sh)" <pr-ref> [bot-login-substr …]
 ```
 
-Show what it prints. It writes `$D/bot.json` and `$D/score.json` beside `$D/pr.json`, `$D` being the directory `gh-pr-workdir.sh <pr-ref>` prints; `gh_pr_bot_comments.py --help` and `gh_pr_bot_score.py --help` state their JSON. Pass a login substring, such as `greptile`, only when the user names one bot. A non-zero exit means neither file was written: stop, and say why.
+Show what it prints. It writes `$D/bot.json` and `$D/score.json` beside `$D/pr.json`, `$D` being the directory `"$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>` prints; `gh_pr_bot_comments.py --help` and `gh_pr_bot_score.py --help` state their JSON. Pass a login substring, such as `greptile`, only when the user names one bot. A non-zero exit means neither file was written: stop, and say why.
 
 ## 2. Read the gates
 

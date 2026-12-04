@@ -43,6 +43,8 @@ if [ "${1:-}" = --self-test ]; then
   git -C "$fx" rm -q --cached hook.sh; rm "$fx/hook.sh"
   mkdir -p "$fx/skills/x"; printf -- '---\nname: [\n---\nbody\n' > "$fx/skills/x/SKILL.md"
   tap_like "a malformed skill frontmatter fails the gate" "$(gate)" "*FAIL frontmatter_lint.py exited*selftest: FAIL"
+  printf -- '---\nname: x\ndescription: d\n---\nRun `clean.sh go`.\n' > "$fx/skills/x/SKILL.md"
+  tap_like "a skill calling a script by its bare name fails the gate" "$(gate)" "*FAIL script_call_lint.py exited*selftest: FAIL"
   rm -r "$fx/skills"
   printf 'run `scripts/no_such_script_here.sh` first\n' > "$fx/notes.md"
   tap_like "changed prose naming a missing script fails the gate" "$(gate)" "*FAIL name_lint.sh exited*selftest: FAIL"
@@ -79,7 +81,7 @@ gate_help_handlers ..
 echo "== 3c. every flag that takes a value is checked for one =="
 gate_flag_values ./*.sh
 
-echo "== 4. skill and command frontmatter, and their allowed-tools =="
+echo "== 4. skill and command frontmatter, their allowed-tools, and their script calls =="
 # The census reads frontmatter leniently so it can describe a malformed file.
 # This reads it strictly, so a block that is absent, unparseable, or silently the
 # wrong type is a failure rather than a file that quietly stops being routed.
@@ -87,6 +89,7 @@ gate_run "$GATE_SCRIPTS/frontmatter_lint.py" "$(dirname "$PWD")"
 # A command's allowed-tools drift from the commands its steps run, silently:
 # a rule too broad never prompts, and a missing one prompts mid-run.
 gate_run "$GATE_SCRIPTS/allowed_tools_lint.py" "$(dirname "$PWD")"
+gate_run "$GATE_SCRIPTS/script_call_lint.py" "$(dirname "$PWD")"
 
 echo "== 5. permission rules =="
 # A rule that matches nothing still prompts, and one that matches everything

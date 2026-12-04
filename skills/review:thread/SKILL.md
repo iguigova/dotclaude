@@ -12,7 +12,7 @@ An answer says what to do, then how the thing works. Every claim in it traces to
 
 ## 1. Read the thread
 
-Load the `draft` skill, then read the thread as it says, with `slack_thread.py`, then open every file it names with Read.
+Load the `draft` skill, then read the thread as it says, with `"$(~/.claude/scripts/project_file.sh --script slack_thread.py)"`, then open every file it names with Read.
 
 Find the thread's ticket: the key the card carries, else a `jira-search.sh` on the card's summary, and the delivery ticket when a support ticket links to one.
 
@@ -65,7 +65,7 @@ With a ticket, one script posts both, the comment first because the reply needs 
 "$(~/.claude/scripts/project_file.sh --script thread_answer.sh)" <ticket> <scratchpad>/comment.wiki <channel> <scratchpad>/reply.md --thread <thread-ts>
 ```
 
-A correction replaces what is posted, in place, as `thread_answer.sh --help` states. Without a ticket the reply goes alone with `slack_post.py post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
+A correction replaces what is posted, in place, as `thread_answer.sh --help` states. Without a ticket the reply goes alone with `"$(~/.claude/scripts/project_file.sh --script slack_post.py)" post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
 
 ## 7. Close
 

@@ -43,11 +43,11 @@ Find the asker's records and check that they are set up as the screenshot shows.
 
 Measure the scale over everything the same code path covers, such as every office, zone or plan of the customer, not only the asker's: the asker's own record is one case, and the scope next to it may be worse.
 
-Every count in the answer carries its query and the date it was run. A question you cannot yet explain is traced further, by a query or a code path, before the reply is written. Only what stays out of reach is reported as untraced, and never guessed at.
+Every count in the answer carries its query, dated as `draft` states. A question you cannot yet explain is traced further, by a query or a code path, before the reply is written. Only what stays out of reach is reported as untraced, and never guessed at.
 
 ## 4. Write the ticket comment
 
-With a ticket, write its comment first, with the `draft` skill, to `<scratchpad>/comment.wiki`. It holds the full answer as a mechanism with its evidence (`file:line`, each count with its date), the scale, a numbered recommendation and a list of what is not traced. The description stays as it is.
+With a ticket, write its comment first, with the `draft` skill, to `<scratchpad>/comment.wiki`. It holds the full answer as a mechanism with its evidence (`file:line`, each count with its query), the scale, a numbered recommendation and a list of what is not traced. The description stays as it is.
 
 The recommendation says whether the defect needs a quick fix on this ticket, and by when: before the next run of the job that triggers it. It names each finding that needs a ticket of its own, a feature request or a separate defect, which is created through the project's ticket helper in the Definition of Ready's shape and linked from the comment. A finding that gets no ticket says why.
 

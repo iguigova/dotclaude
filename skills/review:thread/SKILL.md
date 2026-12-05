@@ -12,9 +12,9 @@ An answer says what to do, then how the thing works. Every claim in it traces to
 
 ## 1. Read the thread
 
-Load the `draft` skill, then read the thread as it says, with `"$(~/.claude/scripts/project_file.sh --script slack_thread.py)"`, then open every file it names with Read.
+Load the `draft` skill, then read the thread as it says, and open every file it names with Read.
 
-Find the thread's ticket: the key the card carries, else a `jira-search.sh` on the card's summary, and the delivery ticket when a support ticket links to one.
+Find the thread's ticket: the key the card carries, else `"$(~/.claude/scripts/project_file.sh --script jira-search.sh)" '<JQL on the card's summary>'`, and the delivery ticket when a support ticket links to one.
 
 Write down the question as the asker put it, and the setting, screen or customer it is about. A screenshot shows how the asker configured something. It is their claim, not a fact: what it shows is confirmed in §3 or is reported as unconfirmed.
 

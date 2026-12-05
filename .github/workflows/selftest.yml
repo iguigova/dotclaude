@@ -19,8 +19,9 @@ jobs:
       # The tools the self-tests run on, at the versions they run on at home:
       # the pinned shellcheck, ReportLab for gist.py, pytest and pytest-cov for
       # change_gate.py's Python runner, uv for the parser gh_pr_structure.py
-      # fetches, and cargo-mutants for change_gate.py's live Rust case on the
-      # image's own rustup and cargo. The cargo-mutants digest is the one
+      # fetches and the grammars that parser downloads, so no self-test reaches
+      # the network, and cargo-mutants for change_gate.py's live Rust case on
+      # the image's own rustup and cargo. The cargo-mutants digest is the one
       # GitHub records for that release asset.
       - name: Install what the self-tests need
         run: |
@@ -29,6 +30,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-reportlab python3-pytest python3-pytest-cov
           pipx install uv==0.10.3
+          ~/.claude/scripts/gh_pr_structure.py --fetch
           mutants="$RUNNER_TEMP/cargo-mutants.tar.gz"
           curl -fsSL -o "$mutants" https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz
           echo "dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e  $mutants" | sha256sum -c -

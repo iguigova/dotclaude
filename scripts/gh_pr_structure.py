@@ -53,11 +53,14 @@ A test file (under spec/ or test/, or named *_spec.* / *_test.* / *.test.* /
 
 Usage:
     gh_pr_structure.py <pr-ref> --index-file <pr-index.json>
+    gh_pr_structure.py --fetch
     gh_pr_structure.py --self-test
 
 The parser is PARSER_PIN, run through `uv`: when it is not importable, the
 script re-runs itself under `uv run --with PARSER_PIN`, which installs nothing
-outside uv's cache.
+outside uv's cache. The pin carries no grammars: one not yet in its cache is
+downloaded the first time a file needs it. `--fetch` downloads every grammar
+the script reads, so a later run, the self-test included, needs no network.
 
 The index is gh_pr_diff_index.py's output. Its head_sha must be the PR's live
 head: the files are fetched at that head (gh-pr-file.sh) and at the merge base
@@ -97,6 +100,8 @@ than the live head, any file cannot be fetched, or the parser cannot be loaded.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -204,10 +209,10 @@ RUBY_RAISE = {"raise", "fail"}
 
 # The parser — loaded once, through uv when it is not already importable.
 
-def load_parser():
+def load_pack():
     try:
-        from tree_sitter_language_pack import get_parser
-        return get_parser
+        import tree_sitter_language_pack
+        return tree_sitter_language_pack
     except ImportError:
         if os.environ.get(UV_MARK):
             die(f"{PARSER_PIN} did not load under uv")
@@ -217,6 +222,11 @@ def load_parser():
         os.execv(uv, [uv, "run", "-q", "--no-project", "--with", PARSER_PIN,
                       "python", "-I", os.path.abspath(__file__),
                       *sys.argv[1:]])
+
+
+def fetch_grammars(pack) -> str:
+    pack.download(list(GRAMMARS))
+    return f"fetched {', '.join(GRAMMARS)} for {PARSER_PIN}"
 
 
 # Function discovery — pure, over one parsed tree.
@@ -491,9 +501,11 @@ def fetch(ref: str, at: "list[str]", paths: "list[str]") -> None:
 
 
 def read(directory: str, path: str) -> str:
+    """A path its fetch put there: read as empty, a missing one would report
+    every line as new, so a miss stops the run."""
     full = os.path.join(directory, path)
     if not os.path.isfile(full):
-        return ""
+        die(f"{path} is not in {directory}, though its fetch succeeded")
     with open(full, encoding="utf-8", errors="replace") as fh:
         return fh.read()
 
@@ -605,6 +617,21 @@ const g = (z: number) => z || 0;
               "params": 2},
      "g": {"lines": 1, "complexity": 2, "nesting": 0, "exits": 0,
            "params": 1}}),
+    "javascript": ("src/k.js", """\
+function f(a, b) {
+  if (a && b) {
+    return 1;
+  }
+  for (const x of a) {
+    if (x ?? b) throw new Error();
+  }
+  return a ? 2 : 3;
+}
+const h = function (z) { return z || 0; };
+""", {"f": {"lines": 9, "complexity": 7, "nesting": 2, "exits": 3,
+            "params": 2},
+      "h": {"lines": 1, "complexity": 2, "nesting": 0, "exits": 1,
+            "params": 1}}),
     "dart": ("lib/k.dart", """\
 class K {
   int m(int a, {int b = 1}) {
@@ -650,6 +677,7 @@ def _self_test(get_parser) -> int:
     _self_test_ranks(want, get_parser, rec, over, cross)
     _self_test_base_text(want)
     _self_test_measurable(want)
+    _self_test_fetch_grammars(want)
     return t.end()
 
 
@@ -761,6 +789,15 @@ def _self_test_base_text(want) -> None:
         added = {"path": "fresh.py", "old_path": None, "status": "added"}
         want(base_text(tmp, renamed) == "a\nb\n", "a rename is read at its old path", "rename not read at old path")
         want(base_text(tmp, added) == "", "an added file is never read at the base", "an added file was read at the base")
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(said):
+                read(tmp, "missing.py")
+            stopped = None
+        except SystemExit as stop:
+            stopped = stop.code
+        want(stopped == 1 and "missing.py is not in" in said.getvalue(),
+             "a path missing after its fetch stops the run, named", f"missing path: exit {stopped}, said {said.getvalue()!r}")
 
 
 def _self_test_measurable(want) -> None:
@@ -770,19 +807,36 @@ def _self_test_measurable(want) -> None:
     want(measurable(_entry("app/x.rb", "modified", [], [])), "a .rb file is measured", ".rb skipped")
 
 
+def _self_test_fetch_grammars(want) -> None:
+    # --fetch downloads exactly the grammars the walk reads, and says so.
+    class Pack:
+        asked = None
+
+        def download(self, names):
+            Pack.asked = names
+    said = fetch_grammars(Pack())
+    want(Pack.asked == list(GRAMMARS), "--fetch downloads every grammar in GRAMMARS", f"--fetch asked for {Pack.asked}")
+    want(said == f"fetched python, ruby, typescript, tsx, javascript, dart for {PARSER_PIN}",
+         "--fetch names what it fetched", f"--fetch said {said!r}")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if args[:1] in (["-h"], ["--help"]):
         print(__doc__)
         raise SystemExit(0)
+    if args == ["--fetch"]:
+        print(fetch_grammars(load_pack()))
+        raise SystemExit(0)
     if args[:1] == ["--self-test"]:
-        raise SystemExit(_self_test(load_parser()))
+        raise SystemExit(_self_test(load_pack().get_parser))
     if len(args) != 3 or args[1] != "--index-file":
         die("Usage: gh_pr_structure.py <pr-ref> --index-file <pr-index.json>"
-            " | --self-test")
+            " | --fetch | --self-test")
     with open(args[2], encoding="utf-8") as fh:
         index = json.load(fh)
-    print(json.dumps(measure(args[0], index, load_parser()), indent=2))
+    print(json.dumps(measure(args[0], index, load_pack().get_parser),
+                     indent=2))
 
 
 if __name__ == "__main__":

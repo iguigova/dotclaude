@@ -2,6 +2,7 @@
 name: draft
 description: Write an update for people to read — a ticket comment or description, a wiki page section, a PR comment, a chat post. Use before posting or editing one, and when asked for an update or summary. Triggered by `/draft` or the bare word "draft".
 argument-hint: "[where it goes — ticket key, page id, PR or channel]"
+voice: Team update voice
 ---
 
 # Draft
@@ -37,10 +38,12 @@ When the words allow more than one need, do not answer the one you
 assumed. Ask which they mean, and offer each plausible reading as a
 choice they can pick.
 
-## Content
+## Team update voice
 
-The credo in the global CLAUDE.md sets the voice and the standards. The
-rules below are what an update adds to them.
+These add to My voice and the standards in the credo, for every update
+people read.
+
+### Content
 
 - The answer first. Then how the thing works, as far as the reader needs
   it to decide or act, and no further. Leave out how it was found.
@@ -65,7 +68,7 @@ rules below are what an update adds to them.
   or a column name becomes what the reader sees, and the fact itself
   stays.
 
-## Length
+### Length
 
 As long as the question needs, and no longer. Every sentence answers
 the question, supports the answer, or states the reader's next step.
@@ -99,7 +102,7 @@ link to that record, not a copy of it. A status update opens with the
 outcome of each ask, plus the links. Its proving numbers sit in the
 sections below it, or in the opening when there are none.
 
-## Shape
+### Shape
 
 - Sections with plain labels only where the content divides. No title
   over the whole.
@@ -132,15 +135,16 @@ A reply or an edit to a Slack post starts by reading its thread with
 
 ## Check, then post
 
-Before showing the draft, read it once against Content, Length and
-Shape. Then strike each sentence in turn. If the draft still gives the
+Before showing the draft, read it once against the Team update voice.
+Then strike each sentence in turn. If the draft still gives the
 reader what the request asked for without it, the sentence goes. Check
 that no two bullets contradict, and that nothing the reader already has
 is repeated.
 
 Then run the `voice` skill on the text, handing it what the reader has
 just read as its reader: the thread's last messages, or the ticket's
-latest comments, as they are, never a summary of what they ask. The
+latest comments, as they are, never a summary of what they ask; the
+Team update voice reaches it from this skill's frontmatter. The
 brief holds the text and that reader and nothing
 else: a note on what the author kept or struck on purpose answers the
 check before it runs. Rewrite each passage it returns so it sounds

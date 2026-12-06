@@ -43,6 +43,10 @@
           },
           {
             "type": "command",
+            "command": "$HOME/.claude/scripts/voice_section.py clear"
+          },
+          {
+            "type": "command",
             "command": "$HOME/.claude/scripts/claim_gate.py clear"
           }
         ]
@@ -75,6 +79,15 @@
             "command": "$HOME/.claude/scripts/guideline_gate.py edit"
           }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/scripts/voice_section.py supply"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -102,6 +115,10 @@
           {
             "type": "command",
             "command": "$HOME/.claude/scripts/draft_gate.py loaded"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/scripts/voice_section.py loaded"
           }
         ]
       },

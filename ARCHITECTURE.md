@@ -216,6 +216,7 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 - `scripts/block_gate.py` (SessionEnd clear; PermissionDenied denied; PreToolUse gate; PostToolUse[AskUserQuestion] clear; UserPromptSubmit clear): once auto mode blocks a call, no other tool runs until the user answers.
 - `scripts/guideline_gate.py` (SessionEnd clear; PreToolUse[Edit|Write|NotebookEdit] edit; PostToolUse[Read] read; SessionStart[compact] clear): no code is edited with the edit tools before its guidelines are read in that session.
 - `scripts/draft_gate.py` (SessionEnd clear; PostToolUse[Skill] loaded; SessionStart[compact] clear): no text is sent to people before its writing skill is loaded in that session.
+- `scripts/voice_section.py` (SessionEnd clear; PreToolUse[Skill] supply; PostToolUse[Skill] loaded): the voice reviewer gets the voice section of the writing skill in use.
 - `scripts/claim_gate.py` (SessionEnd clear; PostToolUse[Edit|Write|NotebookEdit] claim): no session commits a file another live session is still editing.
 - `echo 'Credo nudge, before building: what is the cause, and does this address it rather than a symptom? Is this the simplest correct solution? Is it worth its cost?'` (UserPromptSubmit): no such script
 - `scripts/ask_gate.py` (Stop stop): a reply asks nothing in prose; a question to the user is the dialog.

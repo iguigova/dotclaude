@@ -66,6 +66,8 @@ reference document.
   plain and natural, never stiff, never chatty. A sentence runs as long
   as its thought, and a run of short sentences, one step each, reads
   like a checklist. Confident, never trying too hard.
+- No phrasing for effect: a sentence that rounds itself off, turns its
+  word order around or builds suspense is written, not said.
 - Facts, not a pitch. Start with the concrete thing and stop when it is
   said. Don't pad, and never cut what the reader needs just to be short.
 - Ask, never demand. The reader decides.

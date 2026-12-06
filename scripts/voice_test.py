@@ -6,12 +6,14 @@
 
 The review is the voice skill's SKILL.md: a reviewer that did not write the text
 reads My voice in the credo and the samples, and quotes each passage that fails. A
-sample is a text the user liked or rejected ("liked": false). Each is reviewed in a
-fresh headless session that sees every sample, its own verdict included, three
+sample is a text the user liked or rejected ("liked": false). Each is reviewed held
+out: in a fresh headless session that sees every other sample but not itself, three
 times; it holds when the majority flagged it exactly when the user rejected it. So the
-test shows the reviewer follows the samples, not that it would have guessed them. A sample judged
-under a voice section outside My voice names it, "section": "<path>#<heading>", and
-the reviewer is handed that section too.
+test shows the rules and the other samples carry the user's taste to a text they have
+not seen. A sample judged under a voice section outside My voice names it,
+"section": "<path>#<heading>", and the reviewer is handed that section as
+voice_section.py hands it in a session; a section the path no longer holds stops the
+run.
 
 Exit 0 every case held, 1 a case failed, 75 a run got no answer.
 """
@@ -26,18 +28,13 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from tap import Tap  # noqa: E402
+from voice_section import block, section  # noqa: E402
 
 ROOT = pathlib.Path.home() / ".claude"
 CREDO, REVIEW, CASES = ROOT / "credo.md", ROOT / "skills/voice/SKILL.md", ROOT / "skills/voice/cases.json"
 RUNS, WORKERS, SECONDS, NO_ANSWER = 3, 6, 300, 75
 SHOWN = 80
 SESSION = ["-p", "--tools", "", "--no-session-persistence", "--settings", '{"disableAllHooks":true}']
-
-
-def section(text: str, heading: str) -> str:
-    """The body of the level-2 section `heading` in a markdown text."""
-    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-    return match.group(1).strip() if match else ""
 
 
 def voice(credo: str) -> str:
@@ -50,7 +47,10 @@ def other(case: dict, read=lambda path: pathlib.Path(path).expanduser().read_tex
     if "section" not in case:
         return ""
     path, heading = case["section"].split("#", 1)
-    return f"\n\nOther voice section, {heading}:\n{section(read(path), heading)}"
+    body = section(read(path), heading)
+    if not body:
+        raise SystemExit(f"voice_test.py: {path} holds no \"## {heading}\" section, which a sample names")
+    return block(heading, body)
 
 
 def instructions(skill: str) -> str:
@@ -91,9 +91,14 @@ def shown(text: str) -> str:
     return flat if len(flat) <= SHOWN else flat[:SHOWN] + "…"
 
 
+def held_out(cases: list, case: dict) -> list:
+    """Every sample but the one under review."""
+    return [c for c in cases if c is not case]
+
+
 def run(cases: list, review: str, credo: str, asker=ask, runs: int = RUNS) -> int:
     def one(case: dict) -> tuple:
-        text = prompt(review, credo, cases, case["text"], other(case))
+        text = prompt(review, credo, held_out(cases, case), case["text"], other(case))
         flags = [flagged(asker(text)) for _ in range(runs)]
         return verdict(case, flags), flags
     with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
@@ -122,13 +127,20 @@ def self_test() -> int:
     t = Tap()
     credo = "# C\n## My voice\nTalk, don't write.\n## Next\nx\n"
     t.check(voice(credo) == "Talk, don't write.", "voice() takes only the My voice section")
-    doc = "# S\n## Application voice\nNo small numbers.\n## Formats\ny\n"
-    t.check(other({"text": "A", "section": "s.md#Application voice"}, read=lambda p: doc)
-            == "\n\nOther voice section, Application voice:\nNo small numbers.",
-            "a case naming a section hands the reviewer that section alone")
+    doc = "# S\n## Job application voice\nNo small numbers.\n## Formats\ny\n"
+    t.check(other({"text": "A", "section": "s.md#Job application voice"}, read=lambda p: doc)
+            == block("Job application voice", "No small numbers."),
+            "a case naming a section hands the reviewer that section alone, as a session hands it")
     t.check(other({"text": "A"}) == "", "a case naming no section hands only My voice")
-    t.check("No small numbers." in prompt("R", credo, [], "A", other({"section": "s#Application voice"}, read=lambda p: doc)),
+    t.check("No small numbers." in prompt("R", credo, [], "A", other({"section": "s#Job application voice"}, read=lambda p: doc)),
             "the named section reaches the prompt")
+    with contextlib.redirect_stderr(io.StringIO()):
+        try:
+            other({"text": "A", "section": "s.md#Gone"}, read=lambda p: doc)
+            stopped = False
+        except SystemExit:
+            stopped = True
+    t.check(stopped, "a section the file no longer holds stops the run rather than reviewing without it")
     skill = "---\nname: v\n---\n# V\nRules.\n\nText to check:\n\n$ARGUMENTS\n"
     t.check(instructions(skill) == "# V\nRules.", "the prompt drops the frontmatter and the text placeholder")
     with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -140,8 +152,8 @@ def self_test() -> int:
     t.check(status == 0 and out.getvalue().startswith("Does the voice review"),
             "--help prints the header and starts no paid run")
     cases = [{"text": "A", "liked": False}, {"text": "B", "liked": True}]
-    samples = prompt("R", credo, cases, "A").split("Text to review")[0]
-    t.check('"A"' in samples and '"B"' in samples, "every sample is in view, the one under review included")
+    samples = prompt("R", credo, held_out(cases, cases[0]), "A").split("Text to review")[0]
+    t.check('"A"' not in samples and '"B"' in samples, "every other sample is in view, the one under review held out")
     t.check((flagged("NONE"), flagged('"x" — rule'), flagged("")) == (False, True, None),
             "NONE passes, a quoted line flags, an empty reply is no answer")
     t.check(verdict(cases[0], [True, True, False]) and verdict(cases[1], [False, False, True]),

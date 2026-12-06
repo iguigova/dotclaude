@@ -121,6 +121,10 @@
           {
             "type": "command",
             "command": "$HOME/.claude/scripts/block_gate.py clear"
+          },
+          {
+            "type": "command",
+            "command": "echo 'Credo nudge, before building: what is the cause, and does this address it rather than a symptom? Is this the simplest correct solution? Is it worth its cost?'"
           }
         ]
       }

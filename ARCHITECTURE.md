@@ -94,7 +94,9 @@ the exit codes and the self-test.
 `.claude/scripts/<name>`, else `~/.claude/scripts/<name>`, else exit 1
 naming both. A session's PATH holds the same two folders in the same order,
 the project's `.claude/scripts` first: `session_start_project.sh` puts them
-there when the session starts. A project script that overrides a global one keeps the global
+there when the session starts. That project is the one the session started
+in, and stays so after a `cd`; work in another project, nested in this one
+or not, gets a session started there. A project script that overrides a global one keeps the global
 contract. The global script's `--self-test` proves it by running the
 implementation `UNDER_TEST` names, and `gate_layer_names` in the project's
 `selftest.sh` fails an override whose global script does not read
@@ -210,6 +212,7 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 - `scripts/guideline_gate.py` (SessionEnd clear; PreToolUse[Edit|Write|NotebookEdit] edit; PostToolUse[Read] read; SessionStart[compact] clear): no code is edited with the edit tools before its guidelines are read in that session.
 - `scripts/draft_gate.py` (SessionEnd clear; PostToolUse[Skill] loaded; SessionStart[compact] clear): no text is sent to people before its writing skill is loaded in that session.
 - `scripts/claim_gate.py` (SessionEnd clear; PostToolUse[Edit|Write|NotebookEdit] claim): no session commits a file another live session is still editing.
+- `echo 'Credo nudge, before building: what is the cause, and does this address it rather than a symptom? Is this the simplest correct solution? Is it worth its cost?'` (UserPromptSubmit): no such script
 - `scripts/ask_gate.py` (Stop stop): a reply asks nothing in prose; a question to the user is the dialog.
 - `scripts/session_start_notes.sh` (SessionStart): SessionStart hook: say how much is in the note queue, before the session forgets to ask.
 - `scripts/session_start_last.sh` (SessionStart): SessionStart hook: show what ran while nobody was here.

@@ -31,7 +31,11 @@ leaves out, a step, a caveat or an answer, is the writer's, decided
 with the user. When the caller hands you the reader, such as a job
 posting, read it too, for a rule that judges a passage by what it tells
 that reader; otherwise you have no profile, source or posting, and need
-none.
+none. When a voice section the caller names sets a goal for the whole
+text, such as giving the reader a reason to hire, read each paragraph
+against that goal too, and flag one that fails it as a stretch: a
+paragraph of steps with no stakes and no result fails, however well each
+sentence sounds.
 
 Reply with one line per passage that fails, a sentence or a stretch of
 the text: the passage in quotes, then " — ", then why. The why says what

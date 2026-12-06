@@ -45,19 +45,23 @@ Measure the scale over everything the same code path covers, such as every offic
 
 Every count in the answer carries its query, dated as `draft` states. A question you cannot yet explain is traced further, by a query or a code path, before the reply is written. Only what stays out of reach is reported as untraced, and never guessed at.
 
-## 4. Write the ticket comment
+## 4. Tell the user
+
+Before anything is written for the thread, tell the user the answer in the chat: the mechanism, what production shows and what stays untraced, each with its evidence. Then put the next steps you would recommend, quick fix, new tickets or a question back to the asker, in the question dialog. The comment and the reply carry the steps the user chose, and no others.
+
+## 5. Write the ticket comment
 
 With a ticket, write its comment first, with the `draft` skill, to `<scratchpad>/comment.wiki`. It holds the full answer as a mechanism with its evidence (`file:line`, each count with its query), the scale, a numbered recommendation and a list of what is not traced. The description stays as it is.
 
-The recommendation says whether the defect needs a quick fix on this ticket, and by when: before the next run of the job that triggers it. It names each finding that needs a ticket of its own, a feature request or a separate defect, which is created through the project's ticket helper in the Definition of Ready's shape and linked from the comment. A finding that gets no ticket says why.
+The recommendation is the one the user chose in §4. It says whether the defect needs a quick fix on this ticket, and by when: before the next run of the job that triggers it. It names each finding that needs a ticket of its own, a feature request or a separate defect, which is created through the project's ticket helper in the Definition of Ready's shape and linked from the comment. A finding that gets no ticket says why.
 
-## 5. Write the thread reply
+## 6. Write the thread reply
 
-Write the reply with `draft`, to `<scratchpad>/reply.md`. With a ticket it is about three sentences in the asker's words: the cause, who is affected in one clause, and where the fix stands, ending on `{{comment_url}}` as the link to the ticket comment. The counts, tables and per-person detail stay in the comment, and it opens on its answer, not on "I looked into this". Without a ticket it holds the full answer. The asker knows the product, not the code: when the setting they asked about is not the one that matters, the reply says what it does instead. `file:line`, SQL and internal ids stay in the comment and the terminal, never in the reply.
+Write the reply with `draft`, to `<scratchpad>/reply.md`. With a ticket it is about three sentences in the asker's words: the cause, who is affected in one clause, and the next step the user chose, ending on `{{comment_url}}` as the link to the ticket comment. The counts, tables and per-person detail stay in the comment. Without a ticket it holds the full answer. When the setting the asker named is not the one that matters, the reply says what it does instead. `file:line`, SQL and internal ids stay in the comment and the terminal, never in the reply.
 
-## 6. Confirm, then post
+## 7. Confirm, then post
 
-A claim about the present (today, now, currently, every) rests on a measurement of the last few hours, and is measured again just before posting: a figure aggregated over earlier days describes those days. Show the comment, each new ticket and the reply beside the evidence for each claim, and confirm as `draft`'s "Check, then post" says.
+A claim about the present (today, now, currently, every) rests on a measurement of the last few hours, and is measured again just before posting: a figure aggregated over earlier days describes those days. Confirm as `draft`'s "Check, then post" says, with the evidence for each claim beside it and each new ticket shown whole.
 
 With a ticket, one script posts both, the comment first because the reply needs its link, and refuses a reply with no link:
 
@@ -67,7 +71,7 @@ With a ticket, one script posts both, the comment first because the reply needs 
 
 A correction replaces what is posted, in place, as `thread_answer.sh --help` states. Without a ticket the reply goes alone with `"$(~/.claude/scripts/project_file.sh --script slack_post.py)" post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
 
-## 7. Close
+## 8. Close
 
 - Journal it: `"$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "<TICKET> <topic>" -b "<the answer>" -b "<the evidence>" -b "<the comment's and the reply's links>"`. A finding that needs work, such as a defect the trace turned up, is a note (`-n`), and becomes a ticket through `/notes`.
 - Name the session: tell the user to run `/rename <title>`, with the journal entry's title word for word, ticket key first (`ABC-123 <topic>`), so the two match. `/rename` is a built-in command and only the user can run it.

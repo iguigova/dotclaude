@@ -40,6 +40,10 @@
           {
             "type": "command",
             "command": "$HOME/.claude/scripts/draft_gate.py clear"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/scripts/claim_gate.py clear"
           }
         ]
       }
@@ -98,6 +102,15 @@
           {
             "type": "command",
             "command": "$HOME/.claude/scripts/draft_gate.py loaded"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/scripts/claim_gate.py claim"
           }
         ]
       }

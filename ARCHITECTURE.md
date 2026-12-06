@@ -206,6 +206,7 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 - `scripts/block_gate.py` (SessionEnd clear; PermissionDenied denied; PreToolUse gate; PostToolUse[AskUserQuestion] clear; UserPromptSubmit clear): once auto mode blocks a call, no other tool runs until the user answers.
 - `scripts/guideline_gate.py` (SessionEnd clear; PreToolUse[Edit|Write|NotebookEdit] edit; PostToolUse[Read] read; SessionStart[compact] clear): no code is edited with the edit tools before its guidelines are read in that session.
 - `scripts/draft_gate.py` (SessionEnd clear; PostToolUse[Skill] loaded; SessionStart[compact] clear): no text is sent to people before its writing skill is loaded in that session.
+- `scripts/claim_gate.py` (SessionEnd clear; PostToolUse[Edit|Write|NotebookEdit] claim): no session commits a file another live session is still editing.
 - `scripts/ask_gate.py` (Stop stop): a reply asks nothing in prose; a question to the user is the dialog.
 - `scripts/session_start_notes.sh` (SessionStart): SessionStart hook: say how much is in the note queue, before the session forgets to ask.
 - `scripts/session_start_last.sh` (SessionStart): SessionStart hook: show what ran while nobody was here.

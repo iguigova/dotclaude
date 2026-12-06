@@ -24,7 +24,7 @@ The bullets below are the task list. Seed it with `TaskCreate`, one task per bul
 A ticket whose record says `type: Triage` asks a question, and its answer is the deliverable. Nothing is built under it: no branch, no commit, no PR.
 
 - Run §1 in full, except the post-mortem question, which waits until the answer names a cause.
-- Answer in place of §2–§4, written and posted as `/review:thread` §4–§6 say. A ticket with no thread gets the comment alone.
+- Answer in place of §2–§4, told, written and posted as `/review:thread` §4–§7 say. A ticket with no thread gets the comment alone.
 - An answer that has not found the cause names what the data rules out, what no source read can see, and who holds a source that can. Ask that person for it with the `input` moment (§Throughout).
 - A fix the answer calls for is a ticket of its own, created through `"$(~/.claude/scripts/project_file.sh --script jira-create.sh)"` and linked to this one, and worked with its own `/ticket`.
 - Close with §5.

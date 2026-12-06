@@ -35,6 +35,12 @@
 # type and link target, and those of everything under a folder, are read
 # before the gate and again after it.
 #
+# A named path another live session claims, by claim_gate.py's account, is
+# refused before the gate, naming that session: it is still editing the file,
+# so the uncommitted work there may be its own. The calling session is
+# CLAUDE_CODE_SESSION_ID, whose own claims never refuse. --patch commits past
+# a claim, since it carries only the hunks its caller cut out.
+#
 # With --patch, the commit is HEAD plus that patch rather than the named paths
 # as they are now, so one session's hunks commit alone from a file another
 # session is also editing. The patch is `git diff HEAD -- <path>` with the other
@@ -58,6 +64,11 @@
 # DOTCLAUDE_SRC, is followed by `dotclaude_export.sh --scan`. Its hits print
 # on stderr as a warning, so the session that made them sees them before the
 # export refuses at session end. The commit stands either way.
+#
+# A red gate's whole output is kept in TOOLING_COMMIT_LOGS, by default
+# ~/.claude/state/gate_red, one file per refusal, named in the refusal, so a red
+# run that does not repeat can still be read. Every gated run deletes the logs
+# there older than KEEP_DAYS, 7.
 #
 # Prints the new commit's short sha on stdout. Exit 0 committed, 1 refused, 2
 # usage. Every refusal names its reason on stderr.
@@ -142,6 +153,20 @@ has_changes() {  # TOP REL…
     || die "nothing changed in the named paths in $top"
 }
 
+# unclaimed ABS… — no other live session is still editing a named path.
+unclaimed() {
+  local out st=0
+  out=$("$(dirname "$SELF")/claim_gate.py" --who "${CLAUDE_CODE_SESSION_ID:-}" "$@") || st=$?
+  [[ "$st" -eq 0 ]] || die "claim_gate.py exited $st, so whether another session is editing these paths is unknown"
+  [[ -z "$out" ]] || claimed "$out"
+}
+
+claimed() {  # CLAIMS — refuse, naming the sessions that hold them
+  warn "another live session is still editing (path, session, name, pid):"
+  printf '  %s\n' "$1" >&2
+  die "leave the file to that session, or commit your own hunks with --patch"
+}
+
 # patch_fits TOP PATCH REL… — PATCH touches exactly the named paths, is in the
 # working tree, and applies to the index, so the commit can neither carry text
 # that is not on disk nor leave the index reverting it.
@@ -215,8 +240,33 @@ red_output() {
   printf '%s\n' "$1" | tail -20
 }
 
+KEEP_DAYS=7
+LOGS=${TOOLING_COMMIT_LOGS:-$HOME/.claude/state/gate_red}
+
+# prune_logs — the red logs older than KEEP_DAYS go.
+prune_logs() {
+  [[ -d "$LOGS" ]] || return 0
+  find "$LOGS" -maxdepth 1 -name '*.log' -mmin +$((KEEP_DAYS * 24 * 60)) -delete
+}
+
+# keep_red TOP OUTPUT — the red gate's whole output, in a new log; prints its path.
+keep_red() {
+  local log
+  mkdir -p "$LOGS" && log=$(mktemp "$LOGS/$(date -u +%Y%m%dT%H%M%SZ)-${1##*/}-XXXX.log") \
+    && printf '%s\n' "$2" > "$log" && echo "$log"
+}
+
+# refuse_red TOP OUTPUT GATE — show the red gate's failures, keep its log, and stop.
+refuse_red() {
+  local log
+  red_output "$2" >&2
+  log=$(keep_red "$1" "$2") || log="nowhere: $LOGS could not be written"
+  die "gate $3 is red; nothing committed; its whole output is kept in $log"
+}
+
 run_gates() {  # TOP PATCH REL…
   local -a gates; local g out scratch st=0
+  prune_logs || warn "could not delete the red logs older than $KEEP_DAYS days in $LOGS"
   mapfile -t gates < <(gates_of "$1")
   [[ ${#gates[@]} -gt 0 ]] || die "$1 carries no selftest, so nothing gates the commit"
   scratch=$(mktemp -d) || die "no scratch folder to gate in"
@@ -227,7 +277,7 @@ run_gates() {  # TOP PATCH REL…
     out=$(cd "$scratch/tree" && MEM_PROJECT_ROOT="$1" "$g" 2>&1) || { st=1; break; }
   done
   rm -rf "$scratch"
-  [[ "$st" -eq 0 ]] || { red_output "$out" >&2; die "gate ${g#"$scratch/tree/"} is red; nothing committed"; }
+  [[ "$st" -eq 0 ]] || refuse_red "$1" "$out" "${g#"$scratch/tree/"}"
 }
 
 run_trigger_cases() {  # ABS…
@@ -312,7 +362,7 @@ main() {
   permitted "$top"
   all_known "$top" "${rel[@]}"
   has_changes "$top" "${rel[@]}"
-  [[ -z "$patch" ]] || patch_fits "$top" "$patch" "${rel[@]}"
+  if [[ -n "$patch" ]]; then patch_fits "$top" "$patch" "${rel[@]}"; else unclaimed "${abs[@]}"; fi
   local before; before=$(fingerprint "$top" "${rel[@]}")
   if gated "${rel[@]}"; then run_gates "$top" "$patch" "${rel[@]}"; run_trigger_cases "${abs[@]}"
   else warn "the session history alone; no gate reads it"; fi
@@ -329,6 +379,7 @@ self_test() {
   . "$(dirname "${BASH_SOURCE[0]}")/tap.sh"
   local tmp out
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
+  export TOOLING_COMMIT_LOGS="$tmp/logs"
   mkrepo() {  # DIR [GATE] — a repo with one commit, gated by GATE when given
     mkdir -p "$1"; git -C "$1" init -q
     git -C "$1" config user.email t@t; git -C "$1" config user.name t
@@ -384,7 +435,21 @@ moved.txt"
   tap_is "and names the gate as the repo holds it" "$(grep -c 'gate .claude/scripts/selftest.sh is red' <<<"$out")" "1"
   tap_is "and shows a failure line its last 20 lines would cut" \
     "$(grep -c '^Its failures:$' <<<"$out") $(grep -c '^  FAIL early$' <<<"$out") $(grep -c '^30$' <<<"$out")" "1 1 1"
+  local log; log=$(sed -n 's/.*its whole output is kept in \(.*\.log\)$/\1/p' <<<"$out")
+  tap_is "and keeps the gate's whole output in a log under TOOLING_COMMIT_LOGS, named in the refusal" \
+    "$(dirname "${log:-none}") $(head -1 "${log:-/dev/null}") $(grep -c . "${log:-/dev/null}")" "$tmp/logs   FAIL early 31"
+  touch -d '8 days ago' "$tmp/logs/old.log"; touch -d '6 days ago' "$tmp/logs/young.log"
+  out=$(tc -m "chore: red again" -- "$r/b.txt" "$r/.claude/scripts/RED")
+  tap_is "a gated run deletes the logs older than seven days and keeps the younger" \
+    "$([[ -e "$tmp/logs/old.log" ]] && echo old) $([[ -e "$tmp/logs/young.log" ]] && echo young)" " young"
+  tap_is "each red run keeps its own log" "$(find "$tmp/logs" -name '2*.log' | grep -c .)" "2"
+  mv "$tmp/logs" "$tmp/logs.d"; echo file > "$tmp/logs"
+  out=$(tc -m "chore: red, nowhere to log" -- "$r/b.txt" "$r/.claude/scripts/RED")
+  tap_is "a log that cannot be written is said, and the refusal stands" \
+    "$(grep -c 'kept in nowhere: .* could not be written' <<<"$out") $(head_of "$r")" "1 $h"
+  rm "$tmp/logs"; rm -r "$tmp/logs.d"
   out=$(tc -m "chore: b" -- "$r/b.txt")
+  tap_is "a green run with no log folder says nothing about the logs" "$(grep -c 'red logs' <<<"$out")" "0"
   tap_is "another session's uncommitted file does not redden the gate" "$(files_of_head "$r")" "b.txt"
   rm "$r/.claude/scripts/RED"
   h=$(head_of "$r"); echo gone > "$r/.claude/scripts/RED"; git -C "$r" add .claude/scripts/RED
@@ -557,6 +622,39 @@ e.txt"
   tap_is "and says it does not apply to HEAD" "$(grep -c 'does not apply to HEAD' <<<"$out")" "1"
   tap_is "and stops before any gate runs on HEAD without it" "$(tail -1 <<<"$out")" \
     "tooling_commit.sh: nothing committed"
+  self_test_claims
+}
+
+# self_test_claims — 'them', a live session as this process is, claims base.txt.
+self_test_claims() {
+  local cl="$tmp/claimed" start h out
+  mkrepo "$cl" scripts/selftest.sh
+  export CLAIM_GATE_DIR="$tmp/claims" CLAUDE_SESSIONS_DIR="$tmp/sessions" CLAUDE_CODE_SESSION_ID=me
+  mkdir -p "$CLAIM_GATE_DIR" "$CLAUDE_SESSIONS_DIR"
+  start=$(cut -d')' -f2- "/proc/$$/stat" | awk '{ print $20 }')
+  them() {  # PROC_START — 'them' claims base.txt as it is now, and started at PROC_START
+    printf '{"pid": %s, "sessionId": "them", "name": "theirs-1", "procStart": "%s"}\n' "$$" "$1" \
+      > "$CLAUDE_SESSIONS_DIR/them.json"
+    printf '{"%s": "%s"}\n' "$(realpath "$cl/base.txt")" "$(git hash-object "$cl/base.txt")" \
+      > "$CLAIM_GATE_DIR/them.json"
+  }
+  echo theirs > "$cl/base.txt"; them "$start"; h=$(head_of "$cl")
+  out=$(tc -m "chore: swept" -- "$cl/base.txt")
+  tap_is "a path another live session claims commits nothing" "$(head_of "$cl")" "$h"
+  tap_is "and names that session" "$(grep -c $'\tthem\ttheirs-1\t' <<<"$out")" "1"
+  tap_is "and says how to commit around it" "$(grep -c 'with --patch' <<<"$out")" "1"
+  out=$(CLAUDE_CODE_SESSION_ID=them tc -m "chore: own" -- "$cl/base.txt")
+  tap_is "the claiming session commits its own path" "$out" "$(head_of "$cl")"
+  echo dead > "$cl/base.txt"; them 1
+  out=$(tc -m "chore: dead" -- "$cl/base.txt")
+  tap_is "a claim whose session is gone does not refuse" "$out" "$(head_of "$cl")"
+  echo patched > "$cl/base.txt"; them "$start"; git -C "$cl" diff > "$tmp/claimed.patch"
+  out=$(tc -m "chore: patched" --patch "$tmp/claimed.patch" -- "$cl/base.txt")
+  tap_is "a patch commits past a claim" "$out" "$(head_of "$cl")"
+  echo unknown > "$cl/base.txt"; h=$(head_of "$cl")
+  out=$(PYTHONSAFEPATH=1 tc -m "chore: unknown" -- "$cl/base.txt")
+  tap_is "a claim check that fails commits nothing" "$(head_of "$cl")" "$h"
+  tap_is "and says it cannot tell who is editing" "$(grep -c 'is unknown' <<<"$out")" "1"
 }
 
 [[ "${1:-}" == --self-test ]] && { self_test; tap_end; }

@@ -9,6 +9,12 @@ argument-hint: "[where it goes — ticket key, page id, PR or channel]"
 The reader was not in the session. They scan for the one thing they
 need: the answer, a decision, their next step.
 
+The text goes out as the user, so it says only what the user stands
+behind. A step it promises, a task it hands someone and a recommendation
+it makes are ones the user chose in this session, put to them in the
+question dialog before the text is written. "We" is only a team the
+user speaks for.
+
 ## Understand the need first
 
 Read the destination as it stands now: the whole thread, the ticket's
@@ -136,10 +142,10 @@ Then run the `voice` skill on the text, handing it what the reader has
 just read as its reader: the thread's last messages, or the ticket's
 latest comments. The brief holds the text and that reader and nothing
 else: a note on what the author kept or struck on purpose answers the
-check before it runs. Rewrite each passage it returns, and run it again
-on the final wording, a wording the user changes included. A suggestion
-that adds what Length strikes is declined. A text written only for this
-chat skips it.
+check before it runs. Rewrite each passage it returns so it sounds
+right and still says what it said, and run it again on the final
+wording, a wording the user changes included. A text written only for
+this chat skips it.
 
 Then check every number, name, date and link against its source, and
 check them again after the last edit: an edit can make a checked
@@ -148,7 +154,10 @@ sentence false, and a moved sentence can lose the scope it was true in.
 With no destination, the draft is the chat reply and nothing is posted.
 Otherwise:
 
-1. Show the final text, apart from the facts gathered for it.
+1. Tell the user the answer first, as the credo's Answer asks: what
+   was found, how it works and what stays unknown. Then show each text
+   whole in the message, block-quoted, apart from the facts gathered
+   for it. Pointing at a file or at a tool's output is not showing it.
 2. Once it is approved, read the destination again. Anything new since
    the draft was written (a message, an answer, a status change) voids
    the approval. Do not post. Show what arrived and how it changes the

@@ -31,8 +31,9 @@ too, for a rule that judges the text by what it tells that reader;
 otherwise you have no profile, source or posting, and need none.
 
 Reply with one line per passage that fails, a sentence or a stretch of
-the text: the passage in quotes, then " — ", then why. When nothing
-fails, reply NONE.
+the text: the passage in quotes, then " — ", then why. The why says what
+the reader hears, never how to reword it: the writer rewrites. When
+nothing fails, reply NONE.
 
 Text to check:
 

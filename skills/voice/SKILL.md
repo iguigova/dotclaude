@@ -25,10 +25,13 @@ as a demand; a request the reader must act on, however polite ("please
 let us know"), is a demand unless it is a question they can answer. A
 name quoted as its owner writes it, such as a job posting's title, is
 never judged. A long sentence that flows as one thought, as people
-speak, is one idea. Judge how the text sounds, never whether it is true.
-When the caller hands you the reader, such as a job posting, read it
-too, for a rule that judges the text by what it tells that reader;
-otherwise you have no profile, source or posting, and need none.
+speak, is one idea. Judge each passage that is there: how it sounds,
+and what it tells the reader, never whether it is true. What the text
+leaves out, a step, a caveat or an answer, is the writer's, decided
+with the user. When the caller hands you the reader, such as a job
+posting, read it too, for a rule that judges a passage by what it tells
+that reader; otherwise you have no profile, source or posting, and need
+none.
 
 Reply with one line per passage that fails, a sentence or a stretch of
 the text: the passage in quotes, then " — ", then why. The why says what

@@ -123,11 +123,11 @@ sections below it, or in the opening when there are none.
 Each medium has a writer, and the writer owns the markup. Write what
 its `--help` says it takes, and never call the medium's API by hand.
 Slack's writer is
-`"$(~/.claude/scripts/project_file.sh --script slack_post.py)"`. A ticket
+`slack_post.py`. A ticket
 or wiki writer is the project's own helper.
 
 A reply or an edit to a Slack post starts by reading its thread with
-`"$(~/.claude/scripts/project_file.sh --script slack_thread.py)"`, whose
+`slack_thread.py`, whose
 `--help` states what it writes.
 
 ## Check, then post
@@ -140,7 +140,8 @@ is repeated.
 
 Then run the `voice` skill on the text, handing it what the reader has
 just read as its reader: the thread's last messages, or the ticket's
-latest comments. The brief holds the text and that reader and nothing
+latest comments, as they are, never a summary of what they ask. The
+brief holds the text and that reader and nothing
 else: a note on what the author kept or struck on purpose answers the
 check before it runs. Rewrite each passage it returns so it sounds
 right and still says what it said, and run it again on the final

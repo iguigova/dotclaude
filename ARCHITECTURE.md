@@ -92,7 +92,9 @@ the exit codes and the self-test.
 
 `scripts/project_file.sh --script <name>` resolves a script: the project's
 `.claude/scripts/<name>`, else `~/.claude/scripts/<name>`, else exit 1
-naming both. A project script that overrides a global one keeps the global
+naming both. A session's PATH holds the same two folders in the same order,
+the project's `.claude/scripts` first: `session_start_project.sh` puts them
+there when the session starts. A project script that overrides a global one keeps the global
 contract. The global script's `--self-test` proves it by running the
 implementation `UNDER_TEST` names, and `gate_layer_names` in the project's
 `selftest.sh` fails an override whose global script does not read
@@ -101,8 +103,8 @@ implementation `UNDER_TEST` names, and `gate_layer_names` in the project's
 ### Skill
 
 A skill holds the method and nothing else: the steps, the judgement, and the
-claim each step proves. It must call scripts by name, through
-`project_file.sh --script`, and hold no value, ID or URL. It names a
+claim each step proves. It calls a script by its bare name, which the
+session's PATH resolves, and holds no value, ID or URL. It names a
 capability, such as the tracker or the chat, where it can.
 
 Claude Code loads a personal skill over a project skill of the same name, so
@@ -111,8 +113,9 @@ hold.
 
 ### Composition
 
-Skills call scripts, and scripts call scripts, each by name through
-`project_file.sh --script`; a sourced library such as `atlassian-auth.sh` is
+Skills call scripts by name, through the session's PATH. Scripts call
+scripts by name through `project_file.sh --script`, because a hook or the
+timer runs them with no session PATH; a sourced library such as `atlassian-auth.sh` is
 found the same way, and a Python script resolves through `scripts/resolve.py`,
 whose `module()` imports a Python library such as `group_run.py` the same way.
 The two resolvers are reached at `~/.claude/scripts`, and a self-test sources
@@ -176,7 +179,7 @@ flowchart TB
   cc -- "fires on session and tool events" --> hooks
   cc -- "loads when asked" --> skills
   hooks -- "run the gates and the session-end scripts" --> scripts
-  skills -- "call by name through project_file.sh --script" --> scripts
+  skills -- "call by name through the session's PATH" --> scripts
   scripts -- "read values, secrets and project verbs" --> project
   scripts -- "write and recheck" --> records
   scripts -- "reach by name through project_file.sh --clone" --> clones
@@ -347,8 +350,8 @@ therefore public, and names no employer.
 1. **Choose its layer.** A method any project could run goes in
    `~/.claude/skills/`; domain work goes in the project. The name must not
    exist in the other layer.
-2. **The skill holds the method only.** It calls scripts by name through
-   `project_file.sh --script`, and holds no value, ID or URL.
+2. **The skill holds the method only.** It calls scripts by their bare
+   name, and holds no value, ID or URL.
 3. **Every step that touches a system is a script.**
    - Reuse one that fits (`script_find.py`).
    - A new one states its contract in `--help` and proves it with `--self-test`.

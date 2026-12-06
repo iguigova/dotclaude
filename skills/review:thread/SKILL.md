@@ -14,7 +14,7 @@ An answer says what to do, then how the thing works. Every claim in it traces to
 
 Load the `draft` skill, then read the thread as it says, and open every file it names with Read.
 
-Find the thread's ticket: the key the card carries, else `"$(~/.claude/scripts/project_file.sh --script jira-search.sh)" '<JQL on the card's summary>'`, and the delivery ticket when a support ticket links to one.
+Find the thread's ticket: the key the card carries, else `jira-search.sh '<JQL on the card's summary>'`, and the delivery ticket when a support ticket links to one.
 
 Write down the question as the asker put it, and the setting, screen or customer it is about. A screenshot shows how the asker configured something. It is their claim, not a fact: what it shows is confirmed in §3 or is reported as unconfirmed.
 
@@ -22,7 +22,7 @@ Write down the question as the asker put it, and the setting, screen or customer
 
 The question names a UI label. The code names a column. Find the column first, then every place that reads it.
 
-- Bring the repo current: `"$(~/.claude/scripts/project_file.sh --script dev_setup.sh)" <repo>`. If the branch it reports is behind, read `origin/<default>` with `git show origin/<default>:<path>` and `git grep <pattern> origin/<default>`, not the checkout.
+- Bring the repo current: `dev_setup.sh <repo>`. If the branch it reports is behind, read `origin/<default>` with `git show origin/<default>:<path>` and `git grep <pattern> origin/<default>`, not the checkout.
 - Go from the label to the column: grep the locale files for the label's text, then the view or serializer that uses the key.
 - Find every reader of the column: `git grep -n <column> origin/<default>`, plus a grep across the project's other repositories. The answer often depends on one reader the asker never sees.
 - Trace the flow the question is about end to end, such as how a recurring plan creates its records. Name the method where the setting is read or ignored.
@@ -36,7 +36,7 @@ Cite `file:line` at the commit you read.
 Production SQL runs through the project's `prod_sql.sh` verb: SQL in, rows out, read-only. Its `--help` states its scopes and what the database holds that its models do not say; read it first. A project without the verb stops here, and the answer says what went unmeasured. Ask the user once to allow it, then run:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script prod_sql.sh)" <scratchpad>/q.sql > <scratchpad>/q.txt
+prod_sql.sh <scratchpad>/q.sql > <scratchpad>/q.txt
 ```
 
 Find the asker's records and check that they are set up as the screenshot shows. Then look at what the system actually did with them, for example the records a setting produced in the last 30 days, grouped by the field the question is about.
@@ -66,14 +66,14 @@ A claim about the present (today, now, currently, every) rests on a measurement 
 With a ticket, one script posts both, the comment first because the reply needs its link, and refuses a reply with no link:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script thread_answer.sh)" <ticket> <scratchpad>/comment.wiki <channel> <scratchpad>/reply.md --thread <thread-ts>
+thread_answer.sh <ticket> <scratchpad>/comment.wiki <channel> <scratchpad>/reply.md --thread <thread-ts>
 ```
 
-A correction replaces what is posted, in place, as `thread_answer.sh --help` states. Without a ticket the reply goes alone with `"$(~/.claude/scripts/project_file.sh --script slack_post.py)" post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
+A correction replaces what is posted, in place, as `thread_answer.sh --help` states. Without a ticket the reply goes alone with `slack_post.py post <channel> <scratchpad>/reply.md --thread <thread-ts>`.
 
 ## 8. Close
 
-- Journal it: `"$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "<TICKET> <topic>" -b "<the answer>" -b "<the evidence>" -b "<the comment's and the reply's links>"`. A finding that needs work, such as a defect the trace turned up, is a note (`-n`), and becomes a ticket through `/notes`.
+- Journal it: `journal.sh -t "<TICKET> <topic>" -b "<the answer>" -b "<the evidence>" -b "<the comment's and the reply's links>"`. A finding that needs work, such as a defect the trace turned up, is a note (`-n`), and becomes a ticket through `/notes`.
 - Name the session: tell the user to run `/rename <title>`, with the journal entry's title word for word, ticket key first (`ABC-123 <topic>`), so the two match. `/rename` is a built-in command and only the user can run it.
 - The ticket in the title is the one from §1. A thread with no ticket takes the customer's name in its place.
 - Say it is a safe point to `/compact`: the answer, its evidence and the links are in the journal.

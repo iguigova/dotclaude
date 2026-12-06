@@ -17,7 +17,7 @@ This is a change-oriented review. Focus on the diff, not the entire file. Do not
 **Where the writes are.** §1–§5 read GitHub and write scratch into the PR's private working directory, with two exceptions in §1: naming the session appends a title record to this session's transcript, and **The ticket** writes the ticket. §6 (review, thread reaction) and §7 (ticket status, ticket comment, worklog, journal, title) are the only other steps that change anything outside the directory. Under plan mode, a read-only invocation, or any instruction to make no changes, pass `--no-name`, skip **The ticket**, and stop at §6 with the review delivered in chat. That is a complete deliverable, and §7 bills it once the session can write again.
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script gh-pr-start.sh)" [<pr-ref>]
+gh-pr-start.sh [<pr-ref>]
 ```
 
 Show what it prints; its `pr:` URL is `<pr-ref>` below.
@@ -29,14 +29,14 @@ Each later block recomputes `D` with `gh-pr-workdir.sh`. `"$D/pr.json"` is the f
 Mark the review started on the PR's ticket. It is skipped, saying why, when `.ticket` is empty or the PR is your own:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
+D=$(gh-pr-workdir.sh <pr-ref>)
 ME=$(gh api user --jq .login) && jq -r --arg me "$ME" '"ticket=\(.ticket) own=\(.meta.author.login == $me)"' "$D/pr.json"
 ```
 
 With a ticket and `own=false`, and only then:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script jira-review.sh)" <TICKET> start
+jira-review.sh <TICKET> start
 ```
 
 Show what it prints; `jira-review.sh --help` states each line. A ticket it keeps in any status but in-progress or code review is asked about in the question dialog, before the review goes on, and is never moved by hand. An exit 1 naming a value means the project keeps no review workflow: say so and carry on with the review.
@@ -46,9 +46,9 @@ Show what it prints; `jira-review.sh --help` states each line. A ticket it keeps
 Two mechanical questions, answered before reading a single line of diff, because either can change what the review is for:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
+D=$(gh-pr-workdir.sh <pr-ref>)
 jq -c '.gate' "$D/pr.json"
-"$(~/.claude/scripts/project_file.sh --script gh-pr-prior-review.sh)" < "$D/pr.json" > "$D/prior.json"
+gh-pr-prior-review.sh < "$D/pr.json" > "$D/prior.json"
 jq -c '{prior, delta_range, blocking_others,
         findings: [.findings[] | {id, path, line, replies: (.replies | length)}],
         others_threads: [.others_threads[] | {id, author, path, line, replies: (.replies | length)}]}' "$D/prior.json"
@@ -75,8 +75,8 @@ jq -c '{prior, delta_range, blocking_others,
 The selector reads the step-1 fetch and prints the guideline files that apply:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script gh-pr-guidelines.sh)" < "$D/pr.json"
+D=$(gh-pr-workdir.sh <pr-ref>)
+gh-pr-guidelines.sh < "$D/pr.json"
 ```
 
 `Read` each path it prints **silently** — do not output their contents. Apply them during review.
@@ -88,9 +88,9 @@ A guideline states a general rule; the repo states what it actually uses. Where 
 Build the diff index once — it is the source of truth for every line number you cite and for the import check below (and it's what the post step validates against). Pass the head SHA through from the fetch, so §6 can tell whether the PR moved under the review:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
+D=$(gh-pr-workdir.sh <pr-ref>)
 jq -r '.diff' "$D/pr.json" > "$D/pr.diff"   # reuse the step-1 fetch, no re-download
-"$(~/.claude/scripts/project_file.sh --script gh_pr_diff_index.py)" \
+gh_pr_diff_index.py \
   --diff-file "$D/pr.diff" \
   --head-sha "$(jq -r '.head_sha' "$D/pr.json")" > "$D/pr-index.json"
 ```
@@ -110,8 +110,8 @@ lines, complexity, nesting, exits and parameters at both commits. `--help` state
 every field and every rule:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script gh_pr_structure.py)" <pr-ref> \
+D=$(gh-pr-workdir.sh <pr-ref>)
+gh_pr_structure.py <pr-ref> \
   --index-file "$D/pr-index.json" > "$D/structure.json"
 jq -r '.files[] | "\(.path) \(.lines_base)->\(.lines_head) cross=\(.crosses_threshold)",
        (.parse_errors // [] | .[] | "  parse error at \(.commit) lines \(.lines) in \(.function // "no function")"),
@@ -131,11 +131,11 @@ function can hide a function the helper missed: read those lines by eye.
 
   ```bash
   # a path you can already name
-  "$(~/.claude/scripts/project_file.sh --script gh-pr-file.sh)" <pr-ref> <path> [<path>...]
+  gh-pr-file.sh <pr-ref> <path> [<path>...]
 
   # finding which paths to name
-  "$(~/.claude/scripts/project_file.sh --script gh-pr-grep.sh)" <pr-ref> --list [<glob>]
-  "$(~/.claude/scripts/project_file.sh --script gh-pr-grep.sh)" <pr-ref> <ere-pattern> [<glob>]
+  gh-pr-grep.sh <pr-ref> --list [<glob>]
+  gh-pr-grep.sh <pr-ref> <ere-pattern> [<glob>]
   ```
 
   Both are pinned to the PR's head, and refuse when the author has pushed since `$D/pr.json` was fetched: the diff and the files would describe two commits, so re-run §1. This applies to everything you cite: the changed file, its callers, the model it constructs, the config it reads, the sibling that already solved the same problem.
@@ -188,7 +188,7 @@ Evaluate the changed code against these, roughly in order of impact — correctn
 The SDLC reviews a change twice, the Reviewer then Security, and a blocking flaw from either goes back to the author. This section is the second pass. It reads the diff against two sources the team owns, fetched at run time:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script gh-pr-security.sh)" <pr-ref>
+gh-pr-security.sh <pr-ref>
 ```
 
 - **`classes:`** — `Read` it, map the diff to every class it touches, and run each touched class's *Check in the diff* list in full. Name the classes in scope in the report. `classes: none` means the project keeps no list: review security from the persona and the guidelines alone, and say so in the report.
@@ -241,14 +241,14 @@ Extracting shared code keeps its own bar of three (`coding_guidelines.md` → **
 Sample how the **rest of the repo** handles the same concerns the PR touches, and flag deviations that introduce inconsistency without clear justification. `gh-pr-grep.sh` (above) is how you sample:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script gh-pr-grep.sh)" <pr-ref> --list          # what is there
-"$(~/.claude/scripts/project_file.sh --script gh-pr-grep.sh)" <pr-ref> '<ere>'         # who already does this
+gh-pr-grep.sh <pr-ref> --list          # what is there
+gh-pr-grep.sh <pr-ref> '<ere>'         # who already does this
 ```
 
 A search that returns nothing is evidence only once you have seen the listing — an empty result over a candidate set you never inspected is indistinguishable from searching the wrong place.
 
 Check for:
-- **Naming conventions** — do new files, components, functions, variables, and routes follow the naming patterns already established in sibling files? When the diff names an AWS resource or account (CDK, SAM, Terraform, a workflow) and `~/.claude/scripts/project_file.sh naming_convention` prints a path, fetch the page that file names with `"$(~/.claude/scripts/project_file.sh --script confluence-page.sh)" <url> > "$D/naming.json"` and check each new name against its `.body.storage.value`, citing the rule it breaks. While its `.title` says `[Proposal]`, a mismatch is a Nit.
+- **Naming conventions** — do new files, components, functions, variables, and routes follow the naming patterns already established in sibling files? When the diff names an AWS resource or account (CDK, SAM, Terraform, a workflow) and `project_file.sh naming_convention` prints a path, fetch the page that file names with `confluence-page.sh <url> > "$D/naming.json"` and check each new name against its `.body.storage.value`, citing the rule it breaks. While its `.title` says `[Proposal]`, a mismatch is a Nit.
 - **File / folder structure** — is the new code placed where similar code lives? Are new directories justified or should the code land in an existing one?
 - **API & BFF route patterns** — do new API routes follow the same middleware, error handling, auth, and response shape as neighbouring routes?
 - **State management & data fetching** — does the PR use the same hooks, query patterns, or state patterns (e.g., react-query, formik, custom hooks) as the rest of the codebase, or does it introduce a one-off approach?
@@ -264,7 +264,7 @@ When flagging, reference the existing pattern you compared against (file + line 
 Where the repository configures no boundary linter (import-linter, an ESLint import rule), check this by hand. The diff index already extracted the imports the diff **adds** (Python `import`/`from`, TS/JS `import … from`/`require()`), each with its file and `new_line`:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
+D=$(gh-pr-workdir.sh <pr-ref>)
 jq '.files[] | {path, imports: [.imports[] | select(.in_docstring | not)]}
     | select(.imports | length > 0)' "$D/pr-index.json"
 ```
@@ -340,8 +340,8 @@ Posting is **never automatic** — a PR review is public and addressed to a coll
 3. On confirmation, write the **summary body** to `"$D/review-body.md"` and the **selected inline findings** to `"$D/review-findings.json"` as a JSON array `[{path, line, side, body}]`, `line` and `side` as §4 states, `side` defaulting to `RIGHT`. A reply to another reviewer's thread is `{in_reply_to, body}`, where `in_reply_to` is the thread's `id` from `others_threads`. Both follow **Posted text** below. Then post **one atomic review**:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script gh_pr_review_post.py)" <pr-ref> \
+D=$(gh-pr-workdir.sh <pr-ref>)
+gh_pr_review_post.py <pr-ref> \
   --event COMMENT \
   --body-file "$D/review-body.md" \
   --index-file "$D/pr-index.json" \
@@ -356,17 +356,17 @@ D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
 Where the review was asked for in the team's review channel, the outcome is shown there by one reaction on the thread's root message: `white_check_mark` (✅) for an `APPROVE`, `speech_balloon` (💬) for a `COMMENT`. **Nothing is ever written to Slack as text** — no reply, no post; the review and the ticket comment carry the words. Read the threads that link the PR before step 2's question, so the reaction is approved in the same dialog as the review:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script review_request_state.py)" pr-thread <pr-url> > "$D/thread.json"
+D=$(gh-pr-workdir.sh <pr-ref>)
+review_request_state.py pr-thread <pr-url> > "$D/thread.json"
 ```
 
 `--help` states the fields. A null `thread` means there is nothing to react to: say so. Otherwise show the thread's `permalink`, its `parent` text and each permalink in `earlier`, and offer the reaction for the thread the user picks; a thread asking for something other than review (testing, a question) is named as such. Once the GitHub review is up, react on the chosen thread's root, never on a reply in it, and take off your other emoji, so a second pass that approves leaves ✅ alone and never beside an earlier 💬:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
+D=$(gh-pr-workdir.sh <pr-ref>)
 CHANNEL=$(jq -r .channel "$D/thread.json")
-"$(~/.claude/scripts/project_file.sh --script slack_post.py)" react "$CHANNEL" <ts> <emoji>
-"$(~/.claude/scripts/project_file.sh --script slack_post.py)" unreact "$CHANNEL" <ts> <the other emoji>
+slack_post.py react "$CHANNEL" <ts> <emoji>
+slack_post.py unreact "$CHANNEL" <ts> <the other emoji>
 ```
 
 The `ts` is the chosen thread's, from `thread` or `earlier`. The emoji follows the event GitHub recorded, so an `APPROVE` the helper posted as `COMMENT` on your own PR gets 💬. Show the lines they print. When §6 posted nothing, there is no reaction.
@@ -406,8 +406,8 @@ Omit a section that has no findings. A finding posted inline gets one line in th
 With a ticket, read its open PRs once, after §6's post, into the list the status and the ticket comment below both read:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script gh-ticket-prs.sh)" <TICKET> > "$D/ticket-prs.jsonl"
+D=$(gh-pr-workdir.sh <pr-ref>)
+gh-ticket-prs.sh <TICKET> > "$D/ticket-prs.jsonl"
 ```
 
 ### The ticket's status
@@ -415,15 +415,15 @@ D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
 The ticket follows the posted review, skipped when **The ticket** (§1) was, and when §6 posted nothing. A `COMMENT` sends it back to the author:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script jira-review.sh)" <TICKET> commented
+jira-review.sh <TICKET> commented
 ```
 
 An `APPROVE` moves it to testing only when no open PR on the ticket holds it:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script review_ticket_comment.py)" <pr-ref> --holders < "$D/ticket-prs.jsonl" \
-  && "$(~/.claude/scripts/project_file.sh --script jira-review.sh)" <TICKET> approved
+D=$(gh-pr-workdir.sh <pr-ref>)
+review_ticket_comment.py <pr-ref> --holders < "$D/ticket-prs.jsonl" \
+  && jira-review.sh <TICKET> approved
 ```
 
 `review_ticket_comment.py --help` states what holds a ticket. Exit 3 moved nothing: name each PR it printed. Otherwise show what `jira-review.sh` prints; a `kept in` line moved nothing, so say so.
@@ -433,17 +433,17 @@ D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
 Every review ends with a comment on the PR's ticket, whatever the verdict, and also when §6 posted nothing or the status step above was skipped. It is skipped only when `.ticket` is empty; say so. It is built after the status step, from the verdict and the list §7 opened by reading; the findings' detail lives in the review, which it links. `review_ticket_comment.py --help` states what it says:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script review_ticket_comment.py)" <pr-ref> <approve|nits|follow-up|comment> \
+D=$(gh-pr-workdir.sh <pr-ref>)
+review_ticket_comment.py <pr-ref> <approve|nits|follow-up|comment> \
   [--review <review url>] [--must-fix "<one line>"]… < "$D/ticket-prs.jsonl" > "$D/ticket-comment.wiki"
 ```
 
 `--review` is left out when §6 posted nothing. Each `--must-fix` is a **Must fix before merge** line of the posted body, written for the ticket's readers under the `draft` skill. Confirm the comment as `draft`'s "Check, then post" says, then post it and show the comment id:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
-"$(~/.claude/scripts/project_file.sh --script jira-issue.sh)" <TICKET> | jq '{status, comments: .comments[-3:]}'
-"$(~/.claude/scripts/project_file.sh --script jira-comment.sh)" <TICKET> "$D/ticket-comment.wiki"
+D=$(gh-pr-workdir.sh <pr-ref>)
+jira-issue.sh <TICKET> | jq '{status, comments: .comments[-3:]}'
+jira-comment.sh <TICKET> "$D/ticket-comment.wiki"
 ```
 
 A second pass posts a new comment, since the review it links is new.
@@ -465,7 +465,7 @@ The worklog items, in the markup `jira-worklog.sh --help` states. Omit the remai
 Journal, bill, then mark the entry billed — in **one** block:
 
 ```bash
-D=$("$(~/.claude/scripts/project_file.sh --script gh-pr-workdir.sh)" <pr-ref>)
+D=$(gh-pr-workdir.sh <pr-ref>)
 TICKET=$(jq -r '.ticket' "$D/pr.json")
 
 cat > "$D/worklog.md" <<'EOF'
@@ -475,12 +475,12 @@ Must fix: <the headline must-fix finding, one clause>.
 Review posted: [Org/repo#123 review](<url printed by gh_pr_review_post.py>)
 EOF
 
-ENTRY=$("$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "PR Review: <repo>#<NN> (<TICKET> <title>)" --via /review:pr \
+ENTRY=$(journal.sh -t "PR Review: <repo>#<NN> (<TICKET> <title>)" --via /review:pr \
   -b "<verdict + key findings>" -b "Posted: <url>" \
   | sed -nE 's/^journaled → ## [0-9: -]+ \[([a-z0-9]+)\].*/\1/p')
 
-if [ -n "$TICKET" ] && WORKLOG=$("$(~/.claude/scripts/project_file.sh --script jira-worklog.sh)" --quiet "$TICKET" 15m < "$D/worklog.md"); then
-  "$(~/.claude/scripts/project_file.sh --script journal.sh)" --bill "$ENTRY: $TICKET worklog $WORKLOG"
+if [ -n "$TICKET" ] && WORKLOG=$(jira-worklog.sh --quiet "$TICKET" 15m < "$D/worklog.md"); then
+  journal.sh --bill "$ENTRY: $TICKET worklog $WORKLOG"
 fi
 ```
 
@@ -489,7 +489,7 @@ fi
 Then re-assert the session title:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script gh-pr-name-session.sh)" <pr-ref>
+gh-pr-name-session.sh <pr-ref>
 ```
 
 Show the line it prints.

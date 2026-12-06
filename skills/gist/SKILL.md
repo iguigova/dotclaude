@@ -39,7 +39,7 @@ Write `<scratchpad>/<slug>.json` in the shape `gist.py --help` states.
 ## Render and look
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script gist.py)" <scratchpad>/<slug>.json <scratchpad>/<slug>_gist.pdf
+gist.py <scratchpad>/<slug>.json <scratchpad>/<slug>_gist.pdf
 pdftoppm -png -r 110 -singlefile <scratchpad>/<slug>_gist.pdf <scratchpad>/<slug>_gist
 ```
 

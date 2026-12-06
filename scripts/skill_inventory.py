@@ -264,9 +264,10 @@ TYPED = re.compile(r"<command-name>/([\w:-]+)</command-name>")
 # A name stops at a colon, so `tool.py:417` -- a line cited in prose -- names
 # tool.py; a name followed by a glob character is a pattern, not a script.
 SCRIPT_REF = re.compile(r"(\S*?)\.claude/(scripts)/([\w.-]+)(?![\w.*?\[-])")
-# A script called by name resolves as project_file.sh --script does: the
-# project's .claude/scripts/<name>, else the global one.
-SCRIPT_BY_NAME = re.compile(r"project_file\.sh --script ([\w.-]+)")
+# A script called by name resolves as the session's PATH does: the project's
+# .claude/scripts/<name>, else the global one. A name inside a path is the
+# path's, which SCRIPT_REF reads.
+SCRIPT_BY_NAME = re.compile(r"(?<![\w./~-])([\w-]+\.(?:sh|py))(?![\w.*?\[-])")
 NUMERIC = re.compile(r"^[-\d.,]+$")
 COMMENT = re.compile(r"^#(?!!)\s?(.*)$")
 BASH_FENCE = re.compile(r"```bash\n(.*?)```", re.S)
@@ -951,6 +952,13 @@ def bundled(it: dict) -> list[str]:
                   and p.name in text)
 
 
+def is_script(name: str, home: Path, project: Path) -> bool:
+    """A bare name is a script when either layer holds it or it is a verb;
+    any other `x.py` in prose is a file of some repo."""
+    layers = (project / ".claude/scripts", home / "scripts")
+    return name in VERBS or any((d / name).is_file() for d in layers)
+
+
 def scripts_named(it: dict, home: Path, project: Path) -> list[dict]:
     """The scripts an item's text names, each with whether it exists and is
     tested, and whether it is a project verb. A path under a `<placeholder>`
@@ -959,7 +967,8 @@ def scripts_named(it: dict, home: Path, project: Path) -> list[dict]:
     text = Path(it["path"]).read_text(encoding="utf-8", errors="replace")
     paths = [r for r in SCRIPT_REF.findall(text) if "<" not in r[0]]
     by_name = [("" if (project / ".claude/scripts" / n).is_file() else "~/",
-                "scripts", n) for n in SCRIPT_BY_NAME.findall(text)]
+                "scripts", n) for n in SCRIPT_BY_NAME.findall(text)
+               if is_script(n, home, project)]
     facts = {}
     for ref in dict.fromkeys(paths + by_name):
         verbs = VERBS if ref in by_name else frozenset()
@@ -1903,9 +1912,8 @@ def fixture(tmp: Path) -> tuple[Path, Path, Path]:
           "Gate with <project>/.claude/scripts/ci_gate.sh where it has one\n"
           # By name, a script resolves in the project first, then globally.
           # A verb this project lacks stops that step by design: no row.
-          "Call project_file.sh --script tool.py,"
-          " project_file.sh --script probe.sh and"
-          f" project_file.sh --script {min(VERBS)}\n")
+          # Any other bare `x.py` is a file of some repo, not a script.
+          f"Call `tool.py`, `probe.sh` and `{min(VERBS)}`, not app.py\n")
     write(project / ".claude/skills/alpha/scripts/local.sh", "echo\n")
     # A data file the script names beside it is the script's bundled file.
     write(project / ".claude/scripts/probe.sh", "echo no flag < probe.list\n")

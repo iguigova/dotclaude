@@ -11,7 +11,7 @@ The update is one reply in the project's Slack standup thread, covering the work
 ## 1. Gather
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script standup.py)" gather
+standup.py gather
 ```
 
 Each ticket's line carries its current Jira status, which labels the ticket in the draft because a ticket often moves on after the entry that last mentioned it, and its issue URL, which the draft's link copies and never builds.
@@ -52,7 +52,7 @@ Show the draft as a code block and ask for corrections. Nothing is posted until 
 Write the approved text to a file in the scratchpad, then post it:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script standup.py)" post <file>
+standup.py post <file>
 ```
 
 The script sends it through `slack_post.py`, which reads the reply back and prints its permalink; it exits 1 when a list item did not render as one. Give that link to the user. It then names the session `standup <posted time>` (e.g. `standup 2026-09-29 13:05 UTC`, the reply's Slack timestamp in UTC) through `session_rename.sh`; show the line it prints. A failed rename warns on stderr and does not undo the post.
@@ -60,11 +60,11 @@ The script sends it through `slack_post.py`, which reads the reply back and prin
 A correction after posting is an edit to the same message, not a second reply:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script standup.py)" edit <file> <ts>
+standup.py edit <file> <ts>
 ```
 
 ## 4. Journal
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script journal.sh)" -t "chore: async standup update <YYYY-MM-DD>" -b "posted in the standup thread (ts <ts>)"
+journal.sh -t "chore: async standup update <YYYY-MM-DD>" -b "posted in the standup thread (ts <ts>)"
 ```

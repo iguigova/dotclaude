@@ -65,11 +65,6 @@
 # on stderr as a warning, so the session that made them sees them before the
 # export refuses at session end. The commit stands either way.
 #
-# A red gate's whole output is kept in TOOLING_COMMIT_LOGS, by default
-# ~/.claude/state/gate_red, one file per refusal, named in the refusal, so a red
-# run that does not repeat can still be read. Every gated run deletes the logs
-# there older than KEEP_DAYS, 7.
-#
 # Prints the new commit's short sha on stdout. Exit 0 committed, 1 refused, 2
 # usage. Every refusal names its reason on stderr.
 set -uo pipefail
@@ -240,33 +235,8 @@ red_output() {
   printf '%s\n' "$1" | tail -20
 }
 
-KEEP_DAYS=7
-LOGS=${TOOLING_COMMIT_LOGS:-$HOME/.claude/state/gate_red}
-
-# prune_logs — the red logs older than KEEP_DAYS go.
-prune_logs() {
-  [[ -d "$LOGS" ]] || return 0
-  find "$LOGS" -maxdepth 1 -name '*.log' -mmin +$((KEEP_DAYS * 24 * 60)) -delete
-}
-
-# keep_red TOP OUTPUT — the red gate's whole output, in a new log; prints its path.
-keep_red() {
-  local log
-  mkdir -p "$LOGS" && log=$(mktemp "$LOGS/$(date -u +%Y%m%dT%H%M%SZ)-${1##*/}-XXXX.log") \
-    && printf '%s\n' "$2" > "$log" && echo "$log"
-}
-
-# refuse_red TOP OUTPUT GATE — show the red gate's failures, keep its log, and stop.
-refuse_red() {
-  local log
-  red_output "$2" >&2
-  log=$(keep_red "$1" "$2") || log="nowhere: $LOGS could not be written"
-  die "gate $3 is red; nothing committed; its whole output is kept in $log"
-}
-
 run_gates() {  # TOP PATCH REL…
   local -a gates; local g out scratch st=0
-  prune_logs || warn "could not delete the red logs older than $KEEP_DAYS days in $LOGS"
   mapfile -t gates < <(gates_of "$1")
   [[ ${#gates[@]} -gt 0 ]] || die "$1 carries no selftest, so nothing gates the commit"
   scratch=$(mktemp -d) || die "no scratch folder to gate in"
@@ -277,7 +247,7 @@ run_gates() {  # TOP PATCH REL…
     out=$(cd "$scratch/tree" && MEM_PROJECT_ROOT="$1" "$g" 2>&1) || { st=1; break; }
   done
   rm -rf "$scratch"
-  [[ "$st" -eq 0 ]] || refuse_red "$1" "$out" "${g#"$scratch/tree/"}"
+  [[ "$st" -eq 0 ]] || { red_output "$out" >&2; die "gate ${g#"$scratch/tree/"} is red; nothing committed"; }
 }
 
 run_trigger_cases() {  # ABS…
@@ -379,7 +349,6 @@ self_test() {
   . "$(dirname "${BASH_SOURCE[0]}")/tap.sh"
   local tmp out
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
-  export TOOLING_COMMIT_LOGS="$tmp/logs"
   mkrepo() {  # DIR [GATE] — a repo with one commit, gated by GATE when given
     mkdir -p "$1"; git -C "$1" init -q
     git -C "$1" config user.email t@t; git -C "$1" config user.name t
@@ -435,21 +404,7 @@ moved.txt"
   tap_is "and names the gate as the repo holds it" "$(grep -c 'gate .claude/scripts/selftest.sh is red' <<<"$out")" "1"
   tap_is "and shows a failure line its last 20 lines would cut" \
     "$(grep -c '^Its failures:$' <<<"$out") $(grep -c '^  FAIL early$' <<<"$out") $(grep -c '^30$' <<<"$out")" "1 1 1"
-  local log; log=$(sed -n 's/.*its whole output is kept in \(.*\.log\)$/\1/p' <<<"$out")
-  tap_is "and keeps the gate's whole output in a log under TOOLING_COMMIT_LOGS, named in the refusal" \
-    "$(dirname "${log:-none}") $(head -1 "${log:-/dev/null}") $(grep -c . "${log:-/dev/null}")" "$tmp/logs   FAIL early 31"
-  touch -d '8 days ago' "$tmp/logs/old.log"; touch -d '6 days ago' "$tmp/logs/young.log"
-  out=$(tc -m "chore: red again" -- "$r/b.txt" "$r/.claude/scripts/RED")
-  tap_is "a gated run deletes the logs older than seven days and keeps the younger" \
-    "$([[ -e "$tmp/logs/old.log" ]] && echo old) $([[ -e "$tmp/logs/young.log" ]] && echo young)" " young"
-  tap_is "each red run keeps its own log" "$(find "$tmp/logs" -name '2*.log' | grep -c .)" "2"
-  mv "$tmp/logs" "$tmp/logs.d"; echo file > "$tmp/logs"
-  out=$(tc -m "chore: red, nowhere to log" -- "$r/b.txt" "$r/.claude/scripts/RED")
-  tap_is "a log that cannot be written is said, and the refusal stands" \
-    "$(grep -c 'kept in nowhere: .* could not be written' <<<"$out") $(head_of "$r")" "1 $h"
-  rm "$tmp/logs"; rm -r "$tmp/logs.d"
   out=$(tc -m "chore: b" -- "$r/b.txt")
-  tap_is "a green run with no log folder says nothing about the logs" "$(grep -c 'red logs' <<<"$out")" "0"
   tap_is "another session's uncommitted file does not redden the gate" "$(files_of_head "$r")" "b.txt"
   rm "$r/.claude/scripts/RED"
   h=$(head_of "$r"); echo gone > "$r/.claude/scripts/RED"; git -C "$r" add .claude/scripts/RED

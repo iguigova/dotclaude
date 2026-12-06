@@ -11,6 +11,13 @@
 # sees, naming the folder to start in instead. A session started in its
 # project's own folder gets one line naming the project, in its context.
 #
+# It also puts the scripts on the session's PATH, the project's
+# .claude/scripts before ~/.claude/scripts, by an export appended to
+# $CLAUDE_ENV_FILE, which Claude Code runs before every Bash command. A skill
+# then calls a script by its name, and a project's script of that name wins.
+# A session with no project gets ~/.claude/scripts alone; an unattended one
+# gets the same PATH as any other.
+#
 # It exits 0 on every path, and an unattended run prints nothing: a session
 # must start, and an unattended one has nobody to tell.
 #
@@ -28,6 +35,13 @@ ssp_cwd() {
   python3 -c 'import json,sys
 try: print(json.load(sys.stdin).get("cwd",""))
 except Exception: print("")' 2>/dev/null
+}
+
+# ssp_path — the export that puts the scripts of a session in <cwd> on PATH.
+ssp_path() {  # <cwd>
+  local root dirs="$SELF_DIR"
+  root=$(cd "$1" && "$PF" --root 2>/dev/null) && dirs="$root/.claude/scripts:$dirs"
+  printf 'export PATH=%q:"$PATH"\n' "$dirs"
 }
 
 ssp_warn() { python3 -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$1"; }  # <text>
@@ -64,12 +78,28 @@ if [[ "${1:-}" == --self-test ]]; then
   tap_is "an unreadable payload reports the current folder" \
     "$(cd "$fx/p" && echo 'not json' | "$SELF_DIR/session_start_project.sh")" "project: p at $fx/p"
   tap_is "it exits 0 at a root" "$(hook "$fx/root" >/dev/null; echo $?)" 0
+  env_file="$fx/env"; mkdir -p "$fx/p/.claude/scripts"
+  printf '#!/usr/bin/env bash\necho project\n' > "$fx/p/.claude/scripts/session_start_project.sh"
+  chmod +x "$fx/p/.claude/scripts/session_start_project.sh"
+  # shellcheck source=/dev/null  # the env file is the fixture the case writes
+  on_path() { (. "$env_file" && command -v "$1"); }  # <name>
+  CLAUDE_ENV_FILE="$env_file" hook "$fx/p/clone" >/dev/null
+  tap_is "a project's script of a global name is the one on PATH" \
+    "$(on_path session_start_project.sh)" "$fx/p/.claude/scripts/session_start_project.sh"
+  tap_is "a global script is on PATH behind the project's" "$(on_path tap.sh)" "$SELF_DIR/tap.sh"
+  : > "$env_file"; CLAUDE_ENV_FILE="$env_file" hook "$fx/root" >/dev/null
+  tap_is "a session with no project has the global scripts alone" \
+    "$(on_path session_start_project.sh)" "$SELF_DIR/session_start_project.sh"
+  : > "$env_file"
+  printf '{"cwd":"%s"}' "$fx/p" | CLAUDE_ENV_FILE="$env_file" CLAUDE_TOOLING_UNATTENDED=1 "$SELF_DIR/session_start_project.sh"
+  tap_is "an unattended session gets the scripts on PATH too" "$(on_path tap.sh)" "$SELF_DIR/tap.sh"
   tap_end
 fi
 
-[[ -n "${CLAUDE_TOOLING_UNATTENDED:-}" ]] && exit 0
 cwd=$(timeout 2 cat 2>/dev/null | ssp_cwd)
 [[ -n "$cwd" ]] || cwd="$PWD"
 [[ -d "$cwd" ]] || exit 0
+[[ -z "${CLAUDE_ENV_FILE:-}" ]] || ssp_path "$cwd" >> "$CLAUDE_ENV_FILE"
+[[ -n "${CLAUDE_TOOLING_UNATTENDED:-}" ]] && exit 0
 ssp_report "$cwd"
 exit 0

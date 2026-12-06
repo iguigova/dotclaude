@@ -13,7 +13,7 @@ A report is one Confluence page under the page the project's `postmortem_parent`
 ## 1. Gather the ticket record
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script postmortem_evidence.py)" <KEY> --out <scratchpad>/evidence
+postmortem_evidence.py <KEY> --out <scratchpad>/evidence
 ```
 
 `postmortem_evidence.py --help` states each file it writes. Read `<KEY>.md` in full, every linked dossier, every Slack thread `<scratchpad>/evidence/slack.md` lists (the customer's report is often there), every file under `<scratchpad>/evidence/attachments/`, and `latest-sibling.storage.html` for the voice and depth a report carries. The incident a fix ticket was raised from is usually a linked issue. It carries the customer report, the manual recovery, and follow-ups nobody filed.
@@ -66,14 +66,14 @@ Rules:
 Run the dry run. It creates nothing:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script postmortem_publish.sh)" --dry-run \
+postmortem_publish.sh --dry-run \
   --ticket <KEY> --title "<KEY>: <symptom>" <scratchpad>/pm<KEY>.storage.html
 ```
 
 Summarise the report for the user. Include what they should know before it is shared: populations not yet recovered, follow-ups not filed, and the named people. Then ask **one** `AskUserQuestion`: publish under the proposed title. On yes:
 
 ```bash
-"$(~/.claude/scripts/project_file.sh --script postmortem_publish.sh)" \
+postmortem_publish.sh \
   --ticket <KEY> --title "<KEY>: <symptom>" <scratchpad>/pm<KEY>.storage.html
 ```
 
@@ -86,4 +86,4 @@ If it stops after creating the page, the page exists: fix it as in §6 and do no
 
 ## 6. Correcting a published report
 
-Fetch the live page with `"$(~/.claude/scripts/project_file.sh --script confluence-page.sh)" <id> --to <scratchpad>`, because someone may have edited it. Change only what is wrong, with targeted `Edit` calls on the file it prints, and write it back with `"$(~/.claude/scripts/project_file.sh --script confluence-safe-update.sh)" --from <that file>`. The ticket comment links to the page, not to a version, and stays as it is.
+Fetch the live page with `confluence-page.sh <id> --to <scratchpad>`, because someone may have edited it. Change only what is wrong, with targeted `Edit` calls on the file it prints, and write it back with `confluence-safe-update.sh --from <that file>`. The ticket comment links to the page, not to a version, and stays as it is.

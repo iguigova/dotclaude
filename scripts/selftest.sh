@@ -96,6 +96,12 @@ gate_run "$GATE_SCRIPTS/settings_lint.py" ../settings.json
 echo "== 5b. ARCHITECTURE.md lists the hooks settings.json runs, in their own headers' words =="
 gate_run "$GATE_SCRIPTS/hook_list.py" --check ../ARCHITECTURE.md
 
+echo "== 5c. every page's line numbers and --help quotes are what its files say =="
+for page in ../pages/*.html; do
+  [ -e "$page" ] || { echo "  ok  no page"; break; }
+  gate_run "$GATE_SCRIPTS/page_refs.py" --check "$page"
+done
+
 echo "== 6. names in changed prose still resolve =="
 # Global prose names project-side scripts this tree cannot see, which is why the
 # absolute count is not the gate here.

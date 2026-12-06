@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gh_pr_structure.py in C4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an architecture reference, read by the person who owns the script
+   IDEA a precision instrument's spec sheet: one script drawn at four zoom levels
+   PICTURE the C4 context diagram, the script in orange between its callers and hosts
+   COLOUR aluminium ground, black ink, one orange pointer for the system in focus
+   TYPE Geist 700 display + Geist text, Geist Mono for names from the code
+   LAYOUT title and purpose across the top, the context diagram full width beneath; one column below */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0b0b0c,#ececee);--muted:light-dark(#45484e,#a9adb4);--card:light-dark(#ffffff,#1d1f22);--line:light-dark(#a9adb4,#4a4e55);--acc:#ff4f00;--sys:light-dark(#ffe6da,#3a1d10)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;overflow-wrap:anywhere}
+h2{font-size:28px;line-height:1.1;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h3{font-size:18px;margin:28px 0 8px}
+p,li{max-width:70ch}
+.lede{font-size:19px;max-width:62ch;margin:0 0 8px}
+.src{color:var(--muted);margin:0}
+code{font-family:"Geist Mono",ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
+.navband{background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(5vw,16px)}
+@media(min-width:900px){.navband{position:sticky;top:0;z-index:2}}
+nav.scroll{display:flex;gap:6px;white-space:nowrap}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-height:44px;display:inline-flex;align-items:center;background:var(--card)}
+nav.scroll a:hover{border-color:var(--ink)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+figure{margin:24px 0 0}
+.dia{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px}
+.dia svg{display:block;width:100%;min-width:680px;height:auto;color:var(--ink);font-family:Geist,system-ui,sans-serif}
+figcaption{color:var(--muted);font-size:15px;margin-top:10px;max-width:80ch}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg .sys{fill:var(--sys);stroke:var(--acc);stroke-width:2.5}
+svg .ext{fill:var(--bg);stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 4}
+svg .ln{stroke:currentColor;stroke-width:1.4;fill:none}
+svg text{fill:currentColor;font-size:12px}
+svg .n{font-size:15px;font-weight:700}
+svg .k{fill:var(--muted)}
+svg .l{paint-order:stroke;stroke:var(--card);stroke-width:5px}
+section{border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;margin:12px 0;background:var(--card)}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+.scroll{overflow-x:auto}
+ol.steps{padding-left:1.4em}
+ol.steps li{margin:6px 0}
+.ref{color:var(--muted);white-space:nowrap}
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px}
+.codehead h3{margin:0}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:active{background:var(--bg)}
+pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;font:14px/1.5 "Geist Mono",ui-monospace,monospace;margin:8px 0 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+footer{border-top:1px solid var(--line);color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--muted)}.lede{font-size:17px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<h1>gh_pr_structure.py in C4</h1>
+<p class="lede">It gives the structure step of <code>/review:pr</code> its numbers. It parses each source file a PR changes, at the merge base and at the head, and measures what the change did to its shape. Then it ranks the files so the review starts where the shape changed most.</p>
+<p class="src">It describes <code>~/.claude/scripts/gh_pr_structure.py</code> (<span data-lines="scripts/gh_pr_structure.py">843</span> lines) and <code>skills/review:pr/SKILL.md:<span data-file="skills/review:pr/SKILL.md" data-at="Rank before reading, too" data-to="read those lines by eye.">106-126</span></code>. Every line number and every quoted block is filled from those files by <code>page_refs.py</code>, and the commit gate refuses a change that moves one without rewriting this page. The live statement of every field and rule is <code>gh_pr_structure.py --help</code>.</p>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 960 380" role="img" aria-label="System context: the reviewer, the commit gate and the selftest workflow run gh_pr_structure.py; it fetches files from GitHub, and its parser and grammars from package hosts.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="20" y="20" width="210" height="100" rx="6"/>
+<text x="125" y="56" text-anchor="middle" class="n">Reviewer</text>
+<text x="125" y="76" text-anchor="middle" class="k">[Claude in /review:pr]</text>
+<text x="125" y="98" text-anchor="middle">reads the ranking first</text>
+<rect class="box" x="20" y="140" width="210" height="100" rx="6"/>
+<text x="125" y="176" text-anchor="middle" class="n">Commit gate</text>
+<text x="125" y="196" text-anchor="middle" class="k">[selftest.sh, local]</text>
+<text x="125" y="218" text-anchor="middle">on every commit</text>
+<rect class="box" x="20" y="260" width="210" height="100" rx="6"/>
+<text x="125" y="296" text-anchor="middle" class="n">Selftest workflow</text>
+<text x="125" y="316" text-anchor="middle" class="k">[GitHub Actions]</text>
+<text x="125" y="338" text-anchor="middle">on every push</text>
+<rect class="sys" x="380" y="20" width="200" height="340" rx="8"/>
+<text x="480" y="160" text-anchor="middle" class="n" style="font-size:16px">gh_pr_structure.py</text>
+<text x="480" y="182" text-anchor="middle" class="k">[Software system]</text>
+<text x="480" y="214" text-anchor="middle">measures what a PR</text>
+<text x="480" y="232" text-anchor="middle">does to the shape</text>
+<text x="480" y="250" text-anchor="middle">of each file it changes</text>
+<rect class="ext" x="730" y="40" width="210" height="100" rx="6"/>
+<text x="835" y="76" text-anchor="middle" class="n">GitHub</text>
+<text x="835" y="96" text-anchor="middle" class="k">[External system]</text>
+<text x="835" y="118" text-anchor="middle">PR head and merge base</text>
+<rect class="ext" x="730" y="240" width="210" height="100" rx="6"/>
+<text x="835" y="276" text-anchor="middle" class="n">Package hosts</text>
+<text x="835" y="296" text-anchor="middle" class="k">[External system]</text>
+<text x="835" y="318" text-anchor="middle">PyPI, grammar downloads</text>
+<line class="ln" x1="232" y1="70" x2="377" y2="70" marker-start="url(#a1)" marker-end="url(#a1)"/>
+<text x="304" y="60" text-anchor="middle" class="l">runs it</text>
+<text x="304" y="90" text-anchor="middle" class="l">ranked JSON back</text>
+<line class="ln" x1="230" y1="190" x2="377" y2="190" marker-end="url(#a1)"/>
+<text x="304" y="180" text-anchor="middle" class="l">--self-test,</text>
+<text x="304" y="210" text-anchor="middle" class="l">and its mutants</text>
+<line class="ln" x1="230" y1="310" x2="377" y2="310" marker-end="url(#a1)"/>
+<text x="304" y="300" text-anchor="middle" class="l">--fetch, then</text>
+<text x="304" y="330" text-anchor="middle" class="l">--self-test</text>
+<line class="ln" x1="580" y1="90" x2="727" y2="90" marker-end="url(#a1)"/>
+<text x="654" y="80" text-anchor="middle" class="l">files at both commits</text>
+<text x="654" y="110" text-anchor="middle" class="l">via gh helpers</text>
+<line class="ln" x1="580" y1="290" x2="727" y2="290" marker-end="url(#a1)"/>
+<text x="654" y="280" text-anchor="middle" class="l">parser, grammars</text>
+<text x="654" y="310" text-anchor="middle" class="l">once, then cached</text>
+</svg>
+</div>
+<figcaption>Level 1, system context. Three things run the script. The review skill runs it on one PR at a time. The commit gate, <code>selftest.sh</code> run by <code>tooling_commit.sh</code>, runs its self-test on every commit, and its mutants when it changes. CI downloads the grammars and then runs the self-test. The gate runs no <code>--fetch</code> first, so its first run on a machine downloads the grammars the self-test parses. The script reads nothing from the local checkout. Its files come from GitHub, and its parser from package hosts.</figcaption>
+</figure>
+</div>
+</header>
+
+<div class="navband">
+<nav class="scroll wrap" aria-label="Sections"><a href="#context">Context</a><a href="#containers">Containers</a><a href="#components">Components</a><a href="#code">Code</a><a href="#run">Run it</a><a href="#edges">Edges</a></nav>
+</div>
+
+<main>
+<section class="band" id="context">
+<div class="wrap">
+<h2>What it's for: ranking a PR's files by what the change did to their shape</h2>
+<p>The review skill's structure step asks whether a change leaves the code it touches harder to change. That call is the reviewer's to make. This script supplies the numbers it starts from, so the reviewer reads the worst-affected file first, not the first file in the diff.</p>
+<div class="two">
+<div>
+<h3>Per changed source file</h3>
+<p>Lines at the merge base and at the head. It also flags whether the PR takes the file past 1,000 lines (<code>THRESHOLD</code>, :<span data-file="scripts/gh_pr_structure.py" data-at="THRESHOLD = 1000">117</span>). A crossing is a tripwire. It asks "decompose first?" and doesn't answer it.</p>
+</div>
+<div>
+<h3>Per function the diff touches</h3>
+<p>Lines, complexity, nesting, exits and parameters, at both commits, from a real tree-sitter parse of Python, Ruby, TypeScript, TSX, JavaScript and Dart (<code>GRAMMARS</code>, :<span data-file="scripts/gh_pr_structure.py" data-at="GRAMMARS = {">155</span>).</p>
+</div>
+</div>
+<p>The step's instructions are in <code>skills/review:pr/SKILL.md:<span data-file="skills/review:pr/SKILL.md" data-at="Rank before reading, too" data-to="read those lines by eye.">106-126</span></code>. Run the script, print the ranking with <code>jq</code>, and start reading at its top. A parse error or <code>functions: null</code> means reading those lines by eye.</p>
+</div>
+</section>
+
+<section class="band" id="containers">
+<div class="wrap">
+<h2>Containers: one Python process, two fetch helpers, one workdir, two caches</h2>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 980 560" role="img" aria-label="Containers: the script process reads pr-index.json from the per-PR workdir, asks gh-pr-head-dir.sh for each side's commit and directory, has gh-pr-file.sh write files into the workdir's head and base trees, reads them back, prints structure.json, and loads its parser from the uv cache and the grammar cache.">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="20" y="40" width="190" height="90" rx="6"/>
+<text x="115" y="72" text-anchor="middle" class="n">pr-index.json</text>
+<text x="115" y="92" text-anchor="middle" class="k">[JSON, in the workdir]</text>
+<text x="115" y="112" text-anchor="middle">from gh_pr_diff_index.py</text>
+<rect class="box" x="20" y="250" width="190" height="90" rx="6"/>
+<text x="115" y="282" text-anchor="middle" class="n">structure.json</text>
+<text x="115" y="302" text-anchor="middle" class="k">[stdout, into the workdir]</text>
+<text x="115" y="322" text-anchor="middle">read by /review:pr</text>
+<rect class="sys" x="320" y="30" width="240" height="340" rx="8"/>
+<text x="440" y="170" text-anchor="middle" class="n">Script process</text>
+<text x="440" y="190" text-anchor="middle" class="k">[Python 3]</text>
+<text x="440" y="222" text-anchor="middle">runs as python3, or</text>
+<text x="440" y="240" text-anchor="middle">re-runs itself under</text>
+<text x="440" y="258" text-anchor="middle">uv run --with the pin</text>
+<rect class="box" x="700" y="30" width="260" height="80" rx="6"/>
+<text x="830" y="60" text-anchor="middle" class="n">gh-pr-head-dir.sh</text>
+<text x="830" y="80" text-anchor="middle" class="k">[shell, calls gh]</text>
+<text x="830" y="98" text-anchor="middle">sha and directory per side</text>
+<rect class="box" x="700" y="160" width="260" height="80" rx="6"/>
+<text x="830" y="190" text-anchor="middle" class="n">gh-pr-file.sh</text>
+<text x="830" y="210" text-anchor="middle" class="k">[shell, calls gh]</text>
+<text x="830" y="228" text-anchor="middle">writes files at one commit</text>
+<rect class="box" x="700" y="290" width="260" height="80" rx="6"/>
+<text x="830" y="320" text-anchor="middle" class="n">head/ and base/</text>
+<text x="830" y="340" text-anchor="middle" class="k">[directories in the workdir]</text>
+<text x="830" y="358" text-anchor="middle">each stamped with its .sha</text>
+<rect class="box" x="230" y="450" width="230" height="90" rx="6"/>
+<text x="345" y="480" text-anchor="middle" class="n">uv cache</text>
+<text x="345" y="500" text-anchor="middle" class="k">[directory]</text>
+<text x="345" y="520" text-anchor="middle">the pinned pack, installed once</text>
+<rect class="box" x="500" y="450" width="280" height="90" rx="6"/>
+<text x="640" y="480" text-anchor="middle" class="n">Grammar cache</text>
+<text x="640" y="500" text-anchor="middle" class="k">[directory]</text>
+<text x="640" y="520" text-anchor="middle">~/.cache/tree-sitter-language-pack</text>
+<line class="ln" x1="210" y1="85" x2="317" y2="85" marker-end="url(#a2)"/>
+<text x="264" y="75" text-anchor="middle" class="l">reads</text>
+<line class="ln" x1="320" y1="295" x2="213" y2="295" marker-end="url(#a2)"/>
+<text x="266" y="285" text-anchor="middle" class="l">prints</text>
+<line class="ln" x1="560" y1="70" x2="697" y2="70" marker-end="url(#a2)"/>
+<text x="628" y="60" text-anchor="middle" class="l">which commit?</text>
+<line class="ln" x1="560" y1="200" x2="697" y2="200" marker-end="url(#a2)"/>
+<text x="628" y="190" text-anchor="middle" class="l">fetch these paths</text>
+<line class="ln" x1="830" y1="240" x2="830" y2="287" marker-end="url(#a2)"/>
+<text x="840" y="268" class="l">writes</text>
+<line class="ln" x1="697" y1="330" x2="563" y2="330" marker-end="url(#a2)"/>
+<text x="628" y="320" text-anchor="middle" class="l">files read back</text>
+<line class="ln" x1="380" y1="370" x2="380" y2="447" marker-end="url(#a2)"/>
+<text x="372" y="414" text-anchor="end" class="l">re-exec</text>
+<line class="ln" x1="520" y1="370" x2="520" y2="447" marker-end="url(#a2)"/>
+<text x="528" y="414" class="l">get_parser</text>
+</svg>
+</div>
+<figcaption>Level 2, containers. The script owns no directory. The per-PR workdir is <code>gh-pr-workdir.sh</code>'s, and holds the index, the result and the fetched trees. <code>gh-pr-head-dir.sh</code> owns the workdir's <code>head/</code> and <code>base/</code>. It stamps each with the commit its files came from and clears one whose commit has moved. Both helpers reach GitHub through <code>gh</code>.</figcaption>
+</figure>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Container</th><th>What it holds or does</th><th>Where it's set</th></tr></thead>
+<tbody>
+<tr><td>Script process</td><td>Imports <code>tree_sitter_language_pack</code>. If that fails, it re-execs itself once under <code>uv run -q --no-project --with tree-sitter-language-pack==1.22.1</code>. An env mark stops a second re-exec.</td><td class="ref"><code>load_pack</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def load_pack(">212</span></td></tr>
+<tr><td>pr-index.json</td><td>The diff index: each file's path, old path, status and changed lines. Its <code>head_sha</code> must be the PR's live head, or the run stops.</td><td class="ref"><code>require_head</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def require_head(">525</span></td></tr>
+<tr><td>head/ and base/</td><td>The files asked for, at the head and at the merge base, each tree stamped with <code>.sha</code>. <code>gh-pr-head-dir.sh</code> names the commit and the directory.</td><td class="ref"><code>fetch_dir</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def fetch_dir(">484</span></td></tr>
+<tr><td>Grammar cache</td><td>The six grammars, downloaded the first time one is needed. <code>--fetch</code> downloads them all up front, so CI's self-test never touches the network.</td><td class="ref"><code>fetch_grammars</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def fetch_grammars(">227</span></td></tr>
+<tr><td>structure.json</td><td>The ranked result on stdout. The skill redirects it into the workdir.</td><td class="ref"><code>main</code> :<span data-file="scripts/gh_pr_structure.py" data-at="print(json.dumps(measure(">838</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="components">
+<div class="wrap">
+<h2>Components: three entry modes, one measuring pipeline, shared grammar tables</h2>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1000 690" role="img" aria-label="Components: main dispatches to the parser loader, measure or the self-test. Measure hands each file's base and head text to the record builder, which uses function discovery and metrics, both reading the grammar tables; its records go to ranking.">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="380" y="20" width="240" height="80" rx="6"/>
+<text x="500" y="50" text-anchor="middle" class="n">main</text>
+<text x="500" y="70" text-anchor="middle" class="k">[CLI dispatch]</text>
+<text x="500" y="88" text-anchor="middle">picks a mode from argv</text>
+<rect class="box" x="20" y="170" width="240" height="80" rx="6"/>
+<text x="140" y="200" text-anchor="middle" class="n">Parser loader</text>
+<text x="140" y="220" text-anchor="middle" class="k">[load_pack, fetch_grammars]</text>
+<text x="140" y="238" text-anchor="middle">uv re-exec, --fetch</text>
+<rect class="sys" x="380" y="170" width="240" height="80" rx="6"/>
+<text x="500" y="200" text-anchor="middle" class="n">Measure</text>
+<text x="500" y="220" text-anchor="middle" class="k">[measure, fetch_sides, read]</text>
+<text x="500" y="238" text-anchor="middle">checks head, fetches both sides</text>
+<rect class="box" x="740" y="170" width="240" height="80" rx="6"/>
+<text x="860" y="200" text-anchor="middle" class="n">Self-test</text>
+<text x="860" y="220" text-anchor="middle" class="k">[_self_test_*, FIXTURES]</text>
+<text x="860" y="238" text-anchor="middle">hand-counted fixtures, offline</text>
+<rect class="sys" x="380" y="330" width="240" height="80" rx="6"/>
+<text x="500" y="360" text-anchor="middle" class="n">Record builder</text>
+<text x="500" y="380" text-anchor="middle" class="k">[file_record, function_rows]</text>
+<text x="500" y="398" text-anchor="middle">one file, both shapes matched</text>
+<rect class="box" x="740" y="330" width="240" height="80" rx="6"/>
+<text x="860" y="360" text-anchor="middle" class="n">Ranking</text>
+<text x="860" y="380" text-anchor="middle" class="k">[rank, gain, file_gain]</text>
+<text x="860" y="398" text-anchor="middle">crossings, then biggest gains</text>
+<rect class="box" x="250" y="480" width="240" height="70" rx="6"/>
+<text x="370" y="508" text-anchor="middle" class="n">Function discovery</text>
+<text x="370" y="528" text-anchor="middle" class="k">[functions, function_name, span]</text>
+<rect class="box" x="510" y="480" width="240" height="70" rx="6"/>
+<text x="630" y="508" text-anchor="middle" class="n">Metrics</text>
+<text x="630" y="528" text-anchor="middle" class="k">[metrics, is_decision, is_exit]</text>
+<rect class="box" x="20" y="620" width="960" height="56" rx="6"/>
+<text x="500" y="644" text-anchor="middle" class="n">Grammar tables</text>
+<text x="500" y="664" text-anchor="middle" class="k">[GRAMMARS, JS_LIKE, BINDINGS, GRAMMAR_BY_EXT] node types per language, read from a real parse</text>
+<line class="ln" x1="500" y1="100" x2="500" y2="167" marker-end="url(#a3)"/>
+<text x="508" y="154" class="l">pr-ref, index</text>
+<path class="ln" d="M440,100V130H140V167" marker-end="url(#a3)"/>
+<text x="290" y="122" text-anchor="middle" class="l">--fetch</text>
+<path class="ln" d="M560,100V130H860V167" marker-end="url(#a3)"/>
+<text x="710" y="122" text-anchor="middle" class="l">--self-test</text>
+<line class="ln" x1="260" y1="210" x2="377" y2="210" marker-end="url(#a3)"/>
+<text x="319" y="200" text-anchor="middle" class="l">get_parser</text>
+<line class="ln" x1="500" y1="250" x2="500" y2="327" marker-end="url(#a3)"/>
+<text x="508" y="294" class="l">base and head text</text>
+<line class="ln" x1="620" y1="370" x2="737" y2="370" marker-end="url(#a3)"/>
+<text x="679" y="360" text-anchor="middle" class="l">records</text>
+<line class="ln" x1="420" y1="410" x2="420" y2="477" marker-end="url(#a3)"/>
+<text x="412" y="450" text-anchor="end" class="l">finds functions</text>
+<line class="ln" x1="580" y1="410" x2="580" y2="477" marker-end="url(#a3)"/>
+<text x="588" y="450" class="l">measures each</text>
+<line class="ln" x1="370" y1="550" x2="370" y2="617" marker-end="url(#a3)"/>
+<text x="362" y="590" text-anchor="end" class="l">node types</text>
+<line class="ln" x1="630" y1="550" x2="630" y2="617" marker-end="url(#a3)"/>
+<text x="638" y="590" class="l">node types</text>
+<line class="ln" x1="140" y1="250" x2="140" y2="617" marker-end="url(#a3)"/>
+<text x="148" y="440" class="l">downloads every grammar</text>
+</svg>
+</div>
+<figcaption>Level 3, components. Everything below Measure is pure and works on one parsed tree, so the self-test runs it on fixture text with no GitHub. Only Measure and the Parser loader touch the outside.</figcaption>
+</figure>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Component</th><th>Responsibility</th><th>Code</th></tr></thead>
+<tbody>
+<tr><td>main</td><td>Handles <code>--help</code>, <code>--fetch</code>, <code>--self-test</code> or <code>&lt;pr-ref&gt; --index-file &lt;file&gt;</code>. The wrong number of arguments exits 1 with the usage line. Words after <code>--self-test</code> are ignored, and an index it can't open stops with Python's own error.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def main(">823</span></td></tr>
+<tr><td>Parser loader</td><td>Finds the pinned pack, through uv if it's missing. <code>--fetch</code> downloads exactly <code>list(GRAMMARS)</code>.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def load_pack(">212</span>, :<span data-file="scripts/gh_pr_structure.py" data-at="def fetch_grammars(">227</span></td></tr>
+<tr><td>Measure</td><td>Requires <code>old_path</code> in the index and a live head. Fetches each file at the head, and at the base under its old path unless it was added. Splits the rest into skipped.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def measure(">538</span></td></tr>
+<tr><td>Record builder</td><td>For one file: size, the 1,000-line crossing, test marking, parse errors, and the rows for functions that own a changed line.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def file_record(">444</span>, :<span data-file="scripts/gh_pr_structure.py" data-at="def function_rows(">389</span></td></tr>
+<tr><td>Function discovery</td><td>Walks the tree. Finds declarations, and function values bound to a name. Builds qualified names like <code>Class.method</code>, with <code>#2</code> for a repeat.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def functions(">282</span></td></tr>
+<tr><td>Metrics</td><td>Measures one function's own body. Nested functions are skipped; they count on their own.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def metrics(">351</span></td></tr>
+<tr><td>Ranking</td><td>Orders files: source before test, crossings first, then the biggest complexity gain, then the biggest nesting gain, then path.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="def rank(">470</span></td></tr>
+<tr><td>Grammar tables</td><td>The node-type names each language uses for scopes, functions, decisions, nesting, exits and parameters. Each one was read from a parse with the pinned version.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="# Grammars — the node types" data-to="RUBY_RAISE = {">137-207</span></td></tr>
+<tr><td>Self-test</td><td>Hand-counted fixtures for Python, Ruby, TypeScript, JavaScript and Dart, plus cases for ownership, matching, the threshold, parse errors, ranking, renames, a path missing after its fetch, skips and <code>--fetch</code>. It prints TAP through <code>tap.py</code>.</td><td class="ref">:<span data-file="scripts/gh_pr_structure.py" data-at="# Self-test — every grammar" data-to="&quot;--fetch names what it fetched&quot;">554-820</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="code">
+<div class="wrap">
+<h2>Code: one file through the pipeline, then matched by name across the two commits</h2>
+<ol class="steps">
+<li>A deleted file or a non-source extension goes to <code>skipped</code>. <span class="ref"><code>measurable</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def measurable(">478</span></span></li>
+<li>The head text is read at <code>path</code>. The base text is read at <code>old_path</code>, so a rename is measured against what it was. An added file starts empty. <span class="ref"><code>base_text</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def base_text(">513</span></span></li>
+<li>The extension picks a grammar. With none, the record keeps its size, and <code>functions</code> and <code>parse_errors</code> are <code>null</code>, which means unknown. <span class="ref"><code>file_record</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def file_record(">444</span></span></li>
+<li>Both texts are parsed, and every function is found with its first and last line. <span class="ref"><code>functions</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def functions(">282</span></span></li>
+<li>Each removed line is owned at the base and each added line at the head, by the innermost function that contains it. <span class="ref"><code>owner</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def owner(">375</span></span></li>
+<li>Each owned function is measured at both commits and matched by qualified name. <span class="ref"><code>function_rows</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def function_rows(">389</span></span></li>
+<li>Each outermost ERROR or MISSING node becomes a <code>parse_errors</code> entry, cut into runs of lines with one owner. <span class="ref"><code>parse_errors</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def parse_errors(">406</span></span></li>
+<li>All records are ranked, and the run prints one JSON object. <span class="ref"><code>rank</code> :<span data-file="scripts/gh_pr_structure.py" data-at="def rank(">470</span></span></li>
+</ol>
+<div class="two">
+<div>
+<h3>The five counts, as <code>--help</code> states them</h3>
+<pre data-help="scripts/gh_pr_structure.py" data-after="Per function the diff touches">* lines       — the function's span, signature to end.
+* complexity  — 1 + its decisions (McCabe): if, elif/elsif/else-if, unless,
+                loops, case/when arms, ternaries, catch/rescue, and each
+                &amp;&amp;, ||, ??, and, or.
+* nesting     — the deepest stack of control structures (if, loops, switch,
+                try, a Ruby block); an else-if continues its chain rather
+                than opening a level.
+* exits       — return, raise, throw.
+* params      — parameters as declared.</pre>
+</div>
+<div>
+<h3>Matching across commits</h3>
+<div class="scroll">
+<table>
+<thead><tr><th>At base</th><th>At head</th><th>Status</th><th>Counts</th></tr></thead>
+<tbody>
+<tr><td>yes</td><td>yes</td><td>modified</td><td>[base, head]</td></tr>
+<tr><td>no</td><td>yes</td><td>added</td><td>[null, head]</td></tr>
+<tr><td>yes</td><td>no</td><td>removed</td><td>[base, null]</td></tr>
+</tbody>
+</table>
+</div>
+<p>Inside a file, functions sort by complexity gain, then nesting gain, then name. A renamed function shows up as one removed and one added.</p>
+</div>
+</div>
+<div class="codehead"><h3>Output, as <code>--help</code> states it</h3><button type="button" data-copy="schema">Copy</button></div>
+<pre id="schema" data-help="scripts/gh_pr_structure.py" data-after="Functions within a file">{
+  "head_sha": "...",
+  "threshold": 1000,
+  "files": [
+    { "path": "...", "status": "modified" | "added", "test": bool,
+      "language": "&lt;grammar&gt;" | null,
+      "parse_errors": [ { "commit": "base" | "head",
+                          "lines": [first, last],
+                          "function": "K.m" | null } ] | null,
+      "lines_base": N, "lines_head": N, "crosses_threshold": bool,
+      "functions": [
+        { "name": "K.m", "status": "modified" | "added" | "removed",
+          "lines": [base, head], "complexity": [base, head],
+          "nesting": [base, head], "exits": [base, head],
+          "params": [base, head] }
+      ] | null }
+  ],
+  "skipped": ["&lt;path&gt;", ...]
+}</pre>
+</div>
+</section>
+
+<section class="band" id="run">
+<div class="wrap">
+<h2>Run it: one review mode, one setup mode, one self-test</h2>
+<div class="codehead"><h3>The three modes</h3><button type="button" data-copy="usage">Copy</button></div>
+<pre id="usage" data-help="scripts/gh_pr_structure.py" data-after="Usage:">gh_pr_structure.py &lt;pr-ref&gt; --index-file &lt;pr-index.json&gt;
+gh_pr_structure.py --fetch
+gh_pr_structure.py --self-test</pre>
+<p>In a review, the skill builds the index with <code>gh_pr_diff_index.py</code> first and writes the result to <code>structure.json</code> in the PR's workdir. CI runs <code>--fetch</code> in its install step (<code>.github/workflows/selftest.yml:<span data-file=".github/workflows/selftest.yml" data-at="gh_pr_structure.py --fetch">33</span></code>) and the self-test with every other one.</p>
+</div>
+</section>
+
+<section class="band" id="edges">
+<div class="wrap">
+<h2>Edges: what it won't tell you</h2>
+<ul>
+<li>Go, Clojure, Haskell, shell, Java, Kotlin, Swift, Haml and ERB files get size only. They count as source (<code>SOURCE_EXT</code>, :<span data-file="scripts/gh_pr_structure.py" data-at="SOURCE_EXT = (">121</span>), but no grammar is mapped for them (<code>GRAMMAR_BY_EXT</code>, :<span data-file="scripts/gh_pr_structure.py" data-at="GRAMMAR_BY_EXT = {">124</span>).</li>
+<li>A function's counts in a text the parser misread are its best guess. An error outside every function can hide a function the walk missed.</li>
+<li>An anonymous callback or block isn't its own function. Its decisions count toward the function it's written in.</li>
+<li>It stops instead of guessing. A stale index, a failed fetch, a missing path or an unloadable parser exits non-zero, because a file read as empty would report every line as new.</li>
+<li>A file that is already over 1,000 lines and grows doesn't count as crossing. Only base ≤ 1,000 &lt; head does.</li>
+<li>It judges nothing. Every count says where to look first.</li>
+</ul>
+</div>
+</section>
+</main>
+
+<footer class="band"><div class="wrap">Line numbers and quoted blocks are filled from the files they name by <code>page_refs.py --write</code>; <code>selftest.sh</code> runs <code>page_refs.py --check</code> on every page in <code>pages/</code>.</div></footer>
+<p class="sr" role="status" id="said"></p>
+
+<script>
+{
+  const said = document.getElementById('said');
+  for (const b of document.querySelectorAll('button[data-copy]')) {
+    b.addEventListener('click', async () => {
+      const t = document.getElementById(b.dataset.copy).textContent;
+      try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; }
+      catch (e) { b.textContent = 'Select and copy'; }
+      said.textContent = b.textContent;
+      setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+    });
+  }
+}
+</script>
+</body>
+</html>

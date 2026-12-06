@@ -138,6 +138,11 @@ implement a verb the same way, the implementation moves to the global layer.
 | A fact about one project | A memory fact in that project |
 | A policy that holds every turn | `CLAUDE.md` |
 | The method | The skill |
+| A part drawn for a reader | A page in `pages/`, published with the export |
+
+A page quotes no line number or `--help` block by hand: each is an element
+`scripts/page_refs.py --write` fills from the file it names, and
+`selftest.sh` refuses a page out of step with its files.
 
 ## Context and containers
 
@@ -224,7 +229,7 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 
 Every change is proven before it is kept. Each script's `--self-test` proves
 its contract. `scripts/selftest.sh` runs every self-test, `shellcheck`, and
-the lints for frontmatter, settings, allowed tools, script calls, flag values and prose names, then
+the lints for frontmatter, settings, allowed tools, flag values, prose names and page references, then
 `scripts/change_gate.py` holds the changed code to the complexity cap and the
 mutation check. `scripts/gate_lib.sh` holds the checks every tooling repo
 shares. `scripts/tooling_commit.sh` commits named paths only when that gate

@@ -172,6 +172,9 @@ def selection(covering: list[list[str]]) -> list[str]:
 
 
 def mutate_python(repo: Path, files: list[Change], command: list[str], coverage: str | None, verdict: Verdict) -> None:
+    found = [m for c in files for m in mutants_of(repo, c, "python")]
+    if not mutated_lines(repo, files):
+        return mutation_verdict("python", found, [], verdict)
     launcher = launcher_in(repo, command or [venv_python(repo), "-m", "pytest"])
     with tempfile.TemporaryDirectory() as tmp:
         work = copy_tree(repo, Path(tmp) / "w")
@@ -179,7 +182,6 @@ def mutate_python(repo: Path, files: list[Change], command: list[str], coverage:
         covered, took, tail = reused(repo, work, files, pytest, Path(coverage)) if coverage else measured(work, files, pytest)
         if took is None:
             return verdict.fail(f"python: `{shlex.join(launcher)}` fails before any mutation", *tail)
-        found = [m for c in files for m in mutants_of(work, c, "python")]
 
         def tests_for(m: Mutant):
             if m.line not in covered[m.path]:
@@ -320,6 +322,10 @@ def self_test_python(t: Tap) -> None:
         status, out = self_test_run(repo, "--check", "mutation", "--test", "python=bin/py -m pytest")
         t.check(status == 1 and "fails before any mutation" in out and "no_such_module" in out,
                 "a baseline that fails shows the end of its output", out)
+        self_test_files(repo, {"calc.py": 'NAME = f"a {1}"\nOVER = 1 < 2  # mutation: equivalent — nothing reads it\n'})
+        status, out = self_test_run(repo, "--check", "mutation", "--test", "python=false")
+        t.check(status == 0 and "python: 2 mutants, 0 killed, 2 marked equivalent" in out,
+                "a change with no mutant to run passes without its tests", out)
         self_test_python_src(t, Path(tmp))
 
 

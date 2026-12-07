@@ -113,13 +113,21 @@ def symlinked_dirs(repo: Path) -> list[str]:
     return sorted(found)
 
 
+def quiet_command(command: list[str], folder: Path) -> str:
+    """The shell line that runs a command and prints only the end of its output, and only when it
+    fails. Stryker runs it through Node's exec, which kills a command that prints over 1 MB, and
+    Stryker reads the kill as a failed test."""
+    log = f'log=$(mktemp -p {shlex.quote(str(folder))}) && {{ {shlex.join(command)}; }} >"$log" 2>&1; status=$?'
+    return f'{log}; [ "$status" -eq 0 ] || tail -c 65536 "$log"; rm -f "$log"; exit "$status"'
+
+
 def mutate_js(repo: Path, files: list[Change], command: list[str], verdict: Verdict) -> None:
     if missing("npx", verdict, "StrykerJS"):
         return None
     with tempfile.TemporaryDirectory() as tmp:
         config, out = Path(tmp) / "stryker.json", Path(tmp) / "report.json"
         config.write_text(json.dumps({
-            "testRunner": "command", "commandRunner": {"command": shlex.join(command)},
+            "testRunner": "command", "commandRunner": {"command": quiet_command(command, Path(tmp))},
             "reporters": ["json"], "jsonReporter": {"fileName": str(out)},
             "tempDirName": str(Path(tmp) / "sandbox"), "cleanTempDir": "always",
             "ignorePatterns": sorted(COPY_SKIP) + symlinked_dirs(repo),
@@ -376,13 +384,26 @@ def self_test_js_command(t: Tap, repo: Path) -> None:
                 f"with no --test js and package.json {package or 'missing'}, the gate fails naming the flag", out)
 
 
+def self_test_quiet(t: Tap) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        def ran(code: int) -> subprocess.CompletedProcess:
+            loud = ["sh", "-c", f"yes out | head -c 2000000; echo 'the end' >&2; exit {code}"]
+            return subprocess.run(["sh", "-c", quiet_command(loud, Path(tmp))], capture_output=True, text=True)
+        passed, failed = ran(0), ran(3)
+        t.check(passed.returncode == 0 and passed.stdout + passed.stderr == "", "a passing test command prints nothing to Stryker")
+        t.check(failed.returncode == 3 and failed.stdout.endswith("the end\n") and len(failed.stdout) == 65536,
+                "a failing one keeps its status and prints only the end of its output", failed.stdout[-80:])
+        t.check(not list(Path(tmp).iterdir()), "neither leaves its log behind")
+
+
 def self_test_js(t: Tap, repo: Path, fakes: Path) -> None:
+    self_test_quiet(t)
     self_test_js_command(t, repo)
     self_test_files(repo, {"a.js": "if (a > b) x()\n", "package.json": '{"scripts": {"test": "node --test"}}'})
     status, out = self_test_run(repo, "--check", "mutation")
     t.check(status == 1 and "a.js:1: EqualityOperator → a >= b (Survived)" in out, "a StrykerJS survivor fails the gate", out)
     config = json.loads((fakes / "stryker.json").read_text())
-    t.check(config["mutate"] == ["a.js:1-1"] and config["commandRunner"]["command"] == "npm test",
+    t.check(config["mutate"] == ["a.js:1-1"] and "{ npm test; }" in config["commandRunner"]["command"],
             "Stryker mutates only the changed lines, testing with npm test by default", str(config))
     t.check(".venv" in config["ignorePatterns"] and ".git" in config["ignorePatterns"],
             "Stryker leaves out of its sandbox the folders the gate's own copy leaves out", str(config))
@@ -403,7 +424,7 @@ def self_test_js(t: Tap, repo: Path, fakes: Path) -> None:
     (repo / "logs").unlink()
     self_test_run(repo, "--check", "mutation", "--test", "js=yarn test --ci")
     config = json.loads((fakes / "stryker.json").read_text())
-    t.check(config["commandRunner"]["command"] == "yarn test --ci", "Stryker tests with the --test js command", str(config))
+    t.check("{ yarn test --ci; }" in config["commandRunner"]["command"], "Stryker tests with the --test js command", str(config))
     self_test_files(repo, {"a.js": "if (a > b) x() // mutation: equivalent — x is idempotent\n", "package.json": '{"scripts": {"test": "t"}}'})
     status, out = self_test_run(repo, "--check", "mutation")
     t.check(status == 0 and "1 marked equivalent" in out, "a survivor on a line marked equivalent is accepted and counted apart", out)

@@ -42,7 +42,8 @@ Mutation runs per kind of file:
                       wrote, such as CI's own: the gate reads it instead of
                       running the suite again, and reruns only the tests
                       covering the changed lines, once, unmutated, to check
-                      the copy and time the mutants. The src/ above each
+                      the copy and time the mutants. A change with no mutant
+                      to run passes without a test run. The src/ above each
                       changed file, the copy's src/ and its root lead
                       PYTHONPATH, ahead of an editable install.
   Ruby, Clojure,      this script's mutator, running the --test command for

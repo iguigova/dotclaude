@@ -17,7 +17,7 @@ jobs:
       - name: Make this checkout ~/.claude
         run: rm -rf "$HOME/.claude" && ln -s "$GITHUB_WORKSPACE" "$HOME/.claude"
       # The tools the self-tests run on, at the versions they run on at home:
-      # the pinned shellcheck, ReportLab for gist.py, pytest and pytest-cov for
+      # the pinned shellcheck, pytest and pytest-cov for
       # change_gate.py's Python runner, uv for the parser gh_pr_structure.py
       # fetches and the grammars that parser downloads, so no self-test reaches
       # the network, and cargo-mutants for change_gate.py's live Rust case on
@@ -28,7 +28,7 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           ~/.claude/scripts/install_shellcheck.sh
           sudo apt-get update -qq
-          sudo apt-get install -y -qq python3-reportlab python3-pytest python3-pytest-cov
+          sudo apt-get install -y -qq python3-pytest python3-pytest-cov
           pipx install uv==0.10.3
           ~/.claude/scripts/gh_pr_structure.py --fetch
           mutants="$RUNNER_TEMP/cargo-mutants.tar.gz"

@@ -55,6 +55,7 @@ to a default.
 | clone | A git repository the project works in: one line of `<project>/.claude/clones` | Project only |
 | script | One verb: its contract in `--help`, proven by `--self-test` | Both; a project script overrides the global one of the same name and keeps its contract |
 | skill | A method: the order of steps, the judgement, the claim each step proves | Global for shared workflows, project for domain work; never overridden |
+| voice | How text for one kind of reader sounds: `voices/<name>.md`, with the user's samples in `voices/samples.json` | Both; a name lives in one layer |
 | rule | A `CLAUDE.md` line, loaded every turn | Both, by Claude Code's own layering |
 | setting | Permissions, plugins and hooks in `settings.json`, and in `<project>/.claude/settings.json`, versioned with the project. The approvals Claude Code's prompts save go to `<project>/.claude/settings.local.json`, which it keeps out of git itself | Both; a project's settings are not inherited from parent directories |
 | record | Session history, notes and memory facts | Project only |
@@ -112,6 +113,24 @@ capability, such as the tracker or the chat, where it can.
 Claude Code loads a personal skill over a project skill of the same name, so
 a skill name lives in one layer only; `gate_layer_names` fails a name both
 hold.
+
+### Voice
+
+How text for one kind of reader sounds, on top of My voice in the credo,
+is a voice: `voices/<name>.md`, such as `team-update`. A skill that writes
+for that reader reads it while writing, and opens the brief it hands the
+`voice` skill with `Voice: <name>`. The user's samples, texts they liked or
+rejected, sit in `voices/samples.json`, each naming the voice it was judged
+under when it was not My voice alone. Both resolve project first, like
+every name, so a project's voices and samples stay in that project.
+
+The `voice` skill reviews a text in a forked agent that did not write it.
+It loads with the output of `scripts/voice_context.py`: My voice, every
+voice both layers hold, and both layers' samples, and it applies the voice
+the brief names. A sample is added only when the user says so, and
+`scripts/voice_test.py` then shows, from the project's folder, that the
+reviewer still judges every sample as the user did, each with itself held
+out.
 
 ### Composition
 
@@ -216,7 +235,6 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 - `scripts/block_gate.py` (SessionEnd clear; PermissionDenied denied; PreToolUse gate; PostToolUse[AskUserQuestion] clear; UserPromptSubmit clear): once auto mode blocks a call, no other tool runs until the user answers.
 - `scripts/guideline_gate.py` (SessionEnd clear; PreToolUse[Edit|Write|NotebookEdit] edit; PostToolUse[Read] read; SessionStart[compact] clear): no code is edited with the edit tools before its guidelines are read in that session.
 - `scripts/draft_gate.py` (SessionEnd clear; PostToolUse[Skill] loaded; SessionStart[compact] clear): no text is sent to people before its writing skill is loaded in that session.
-- `scripts/voice_section.py` (SessionEnd clear; PreToolUse[Skill] supply; PostToolUse[Skill] loaded): the voice reviewer gets the voice section of the writing skill in use.
 - `scripts/claim_gate.py` (SessionEnd clear; PostToolUse[Edit|Write|NotebookEdit] claim): no session commits a file another live session is still editing.
 - `echo 'Credo nudge, before building: what is the cause, and does this address it rather than a symptom? Is this the simplest correct solution? Is it worth its cost?'` (UserPromptSubmit): no such script
 - `scripts/ask_gate.py` (Stop stop): a reply asks nothing in prose; a question to the user is the dialog.
@@ -339,9 +357,10 @@ token reads it through `project_file.sh` and `secret_file.sh`:
 
 The skills a person asks for by name: `review:pr`, `review:bot`,
 `review:ping`, `review:thread`, `timelog`, `draft`, `voice`, `audit`,
-`benchmark`, `normative`, `gist`, `inventory`, `recap`, `journal`,
-`notes`, `standup`, `postmortem`, `team-health`, `ticket` and `qa`. Most are methods over the verbs above. `skill_triggers.json` holds the cases that say
-when each should fire, and `scripts/skill_trigger_test.py` runs them.
+`benchmark`, `normative`, `inventory`, `recap`, `journal`, `notes`,
+`standup`, `postmortem`, `ticket` and `qa`. Most are methods over the
+verbs above. `skill_triggers.json` holds the cases that say when each
+should fire, and `scripts/skill_trigger_test.py` runs them.
 
 ### Publishing
 
@@ -367,6 +386,8 @@ therefore public, and names no employer.
    - A step that differs per project is a verb the project provides.
 4. **Every setting is a value file in the project, and every credential a secret.**
 5. **Caveats go in `--help`, project facts in memory, and every-turn policy in `CLAUDE.md`.**
+   A skill that writes for people names its reader's voice in its brief to
+   the `voice` skill, as Voice states.
 6. **In the same commit:** add the skill's cases to `skill_triggers.json`,
    get `selftest.sh` green, and update every document the skill makes false.
 

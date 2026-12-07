@@ -31,6 +31,8 @@ Some data is shared beyond the environment; `pr_env.sh --help` and the scripts i
 
 ## 3. Write the instructions and post them
 
+Both comments, these instructions and the evidence, are written with the `normative` skill: load it with the Skill tool before writing the first.
+
 - **What changed.** Explain the mechanism in the tester's words, then give one bullet per behaviour change.
 - **Where.** The URLs `pr_env.sh` printed. Say plainly what the environment writes to beyond itself and where its email lands, as its `--help` states.
 - **Setup.** A fixture the tester can reach from the UI, or for an API-only change, through the calls the tests make. Check it is live: a soft-deleted row is invisible in the UI. Invitees use synthetic addresses, the tester's own address plus-addressed `<local>+<ticket>-<case>@<domain>`, one per test group.
@@ -52,7 +54,6 @@ jira-comment.sh <KEY> <file.wiki>
 - **When a result differs from the instructions:**
   - The instructions were wrong: correct them. If no one has acted on the comment yet, edit it in place (`jira-comment.sh --edit <id> <KEY> <file.wiki>`) and rerun. Otherwise post a correction.
   - The product misbehaved: decide whether the fix caused it. Read the same code on the default branch. If it is there too, the problem existed before the fix. Record it in the evidence. Do not fail the fix for it.
-- **Both comments are normative.** They state the current steps and results. Never mention earlier drafts, discarded runs or in-place corrections.
 
 ## 5. Post the evidence
 

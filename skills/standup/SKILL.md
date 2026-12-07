@@ -20,7 +20,7 @@ A sparse report is still an answer. Say what it holds, and ask whether any work 
 
 ## 2. Draft
 
-Write Markdown in this shape. The previous update shows the voice, not the layout:
+Load the `draft` skill with the Skill tool, then write Markdown in this shape. The previous update shows the voice, not the layout:
 
 ```
 My async update for today:
@@ -45,7 +45,7 @@ My async update for today:
 - Leave out any credential, and anything the evidence marks as private.
 - Use your Slack messages to fill in follow-ups the journal lacks, for example a reply sent to a vendor.
 
-Show the draft as a code block and ask for corrections. Nothing is posted until the user says to post it.
+Check it as `draft`'s "Check, then post" says, with your previous update as what the reader has read. Then show it as a code block and ask for corrections. Nothing is posted until the user says to post it.
 
 ## 3. Post
 

@@ -13,6 +13,7 @@ the loop and a day with it next to a plain setup, in pictures.
 | `credo.md` | Who I am and how I work, imported by `CLAUDE.md`. |
 | `*_guidelines.md` | Coding, style and accessibility guidelines, and one per language. |
 | `skills/` | What a session can be asked to do, such as `/audit` or `/journal`. |
+| `voices/` | How text for one kind of reader sounds, and the samples the `voice` skill is tested on. |
 | `scripts/` | The scripts the rules and skills call. Each offers `--self-test`. |
 | `settings.json`, `statusline.sh` | Hooks, permissions and the status line. |
 | `index.html` | The page above. |
@@ -58,6 +59,16 @@ contradicts. `scripts/memory_schedule.sh install` schedules that run on a
 systemd user timer, which catches up on a night the machine missed. The facts
 stay on the machine; only the scripts are here.
 
+## Voice
+
+Anything a session writes for people, a post, a ticket comment or a page,
+goes to the `voice` skill before I see it. A reviewer that didn't write
+the text checks it against "My voice" in the credo, the voice of the skill
+that wrote it and texts I liked or rejected; the voices and the samples
+live in `voices/`. `scripts/voice_test.py` tests the reviewer on my
+samples: it hides my verdict on each one, has the reviewer judge it three
+times, and passes only when the reviewer agrees with me on every sample.
+
 ## Use it
 
 Read it, take what fits. To try the whole setup, clone it to `~/.claude` on a
@@ -67,7 +78,7 @@ machine without one; the scripts resolve paths from `$HOME`.
 ~/.claude/scripts/selftest.sh
 ```
 
-The selftest needs `git`, `python3` with `pytest`, `pytest-cov` and ReportLab, `shellcheck`
+The selftest needs `git`, `python3` with `pytest` and `pytest-cov`, `shellcheck`
 and `uv`.
 
 ## Edges

@@ -6,12 +6,13 @@
   draft_gate.py check <skill>...      # a writer, before it sends
   draft_gate.py --self-test           # offline
 
-Text a person reads is written with the draft skill, a reference page with
-draft or normative. Stated only as an instruction, the load was often
-skipped, so the writers enforce it here. ``loaded`` adds the skill the Skill
-tool loaded to ``~/.claude/state/draft/<session_id>.json``. ``clear``
-removes that record when the session ends, and after a compaction, since the
-summary no longer holds the skill's text.
+Text a person reads is written with the draft skill, and reference text,
+such as a page or a ticket's test steps, with draft or normative. Stated
+only as an instruction, the load was often skipped, so the writers enforce
+it here. ``loaded`` adds the skill the Skill tool loaded to
+``~/.claude/state/draft/<session_id>.json``. ``clear`` removes that record
+when the session ends, and after a compaction, since the summary no longer
+holds the skill's text.
 
 ``check`` is run by each writer just before it sends, so a script that calls
 a writer is held too. It exits 0 when the session in CLAUDE_CODE_SESSION_ID

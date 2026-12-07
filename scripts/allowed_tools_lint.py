@@ -397,8 +397,8 @@ def self_test() -> int:
     t.check(by_root == [cmd], "a root's commands are found")
     t.check(cmd_root == root.resolve(),
             "a file under .claude has the folder holding it as its root")
-    t.check(project_root(pathlib.Path("/usr/bin/env"))
-            == pathlib.Path("/usr/bin"),
+    t.check(project_root(pathlib.Path("/no-such-folder/c.md"))
+            == pathlib.Path("/no-such-folder"),
             "a file under no .claude has its own folder as its root")
     return t.end()
 

@@ -228,11 +228,11 @@ self_test() {
 COLLIDES_SH = """#!/usr/bin/env bash
 big() { [ "$1" -gt 9 ]; }
 self_test() {
-  local d="/tmp/change_gate_collides.$PPID"  # a fixed path, outside the TMPDIR each run has
-  mkdir "$d" 2>/dev/null || { echo 'not ok 1 - alone'; echo 1..1; return; }
-  sleep 0.2
+  # ../lock is one path for every copy; once a second copy exists, its holder waits until another run has met it
+  mkdir ../lock 2>/dev/null || { touch ../met; echo 'not ok 1 - alone'; echo 1..1; return; }
+  while [ -d ../w.1 ] && [ ! -e ../met ]; do sleep 0.05; done
   big 10 && ! big 9 && echo 'ok 1 - big' || echo 'not ok 1 - big'
-  rmdir "$d"; echo 1..1
+  rmdir ../lock; echo 1..1
 }
 [ "${1:-}" = --self-test ] && self_test
 """

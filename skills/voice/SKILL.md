@@ -4,6 +4,7 @@ description: Check whether text sounds like the user — a letter, a post, a com
 argument-hint: "[Voice: <name>] <the text to check> [the reader, such as a posting's text]"
 context: fork
 agent: general-purpose
+effort: high
 allowed-tools: Bash(~/.claude/scripts/voice_context.py)
 ---
 

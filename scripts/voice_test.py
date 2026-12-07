@@ -14,12 +14,14 @@ flagged it exactly when the user rejected it. So the test shows the rules and th
 other samples carry the user's taste to a text they have not seen. A sample judged
 under a writer's voice names it, "voice": "<name>", and its brief names that voice
 as a writing skill's does; a voice no layer holds stops the run. The prompt is
-voice_context.py's context, so the test reviews what a session reads.
+voice_context.py's context and the effort is the one the skill's frontmatter sets,
+so the test reviews as a session does.
 
 Exit 0 every case held, 1 a case failed, 75 a run got no answer.
 """
 import concurrent.futures
 import contextlib
+import functools
 import io
 import os
 import pathlib
@@ -62,9 +64,18 @@ def flagged(reply: str | None) -> bool | None:
     return not reply.strip().upper().startswith("NONE")
 
 
-def ask(text: str) -> str | None:
+def effort(skill: str) -> str:
+    """The effort level the skill's frontmatter sets for its reviewer."""
+    level = re.search(r"\A---\n(?:(?!---\n).*\n)*?effort: (\w+)\n", skill)
+    if level is None:
+        raise SystemExit("voice_test.py: the voice skill's frontmatter sets no effort")
+    return level[1]
+
+
+def ask(level: str, text: str) -> str | None:
+    command = ["claude", *SESSION, "--effort", level, text]
     try:
-        done = subprocess.run(["claude", *SESSION, text], capture_output=True, text=True, timeout=SECONDS)
+        done = subprocess.run(command, capture_output=True, text=True, timeout=SECONDS)
     except subprocess.TimeoutExpired:
         return None
     return done.stdout if done.returncode == 0 else None
@@ -87,7 +98,7 @@ def held_out(cases: list, case: dict) -> list:
     return [c for c in cases if c is not case]
 
 
-def run(cases: list, review: str, mine: str, held: dict, asker=ask, runs: int = RUNS) -> int:
+def run(cases: list, review: str, mine: str, held: dict, asker, runs: int = RUNS) -> int:
     def one(case: dict) -> tuple:
         text = prompt(review, mine, held, held_out(cases, case), brief(case, held))
         flags = [flagged(asker(text)) for _ in range(runs)]
@@ -112,7 +123,9 @@ def main(argv: list) -> int:
               file=sys.stderr)
         return 2
     places = roots(os.getcwd())
-    return run(samples(places), REVIEW.read_text(), my_voice(), voices(places))
+    review = REVIEW.read_text()
+    asker = functools.partial(ask, effort(review))
+    return run(samples(places), review, my_voice(), voices(places), asker)
 
 
 def self_test() -> int:
@@ -130,6 +143,13 @@ def self_test() -> int:
     t.check(stopped, "a voice no layer holds stops the run rather than reviewing without it")
     skill = "---\nname: v\n---\n# V\nRules.\n\n!`voice_context.py`\n\nText to check:\n\n$ARGUMENTS\n"
     t.check(instructions(skill) == "# V\nRules.", "the prompt drops the frontmatter, the context line and the text placeholder")
+    t.check(effort("---\nname: v\neffort: high\n---\n# V\n") == "high", "the reviewer's effort is the skill's own")
+    try:
+        effort("---\nname: v\n---\n# V\neffort: low\n")
+        stopped = False
+    except SystemExit:
+        stopped = True
+    t.check(stopped, "a skill whose frontmatter sets no effort stops the run, whatever its body says")
     full = prompt(skill, "Talk.", held, [], "A")
     t.check(full == f"# V\nRules.\n\n{context('Talk.', held, [])}\n\nText to check:\n\nA\n",
             "the prompt is the skill's rules, the session's context, then the text")

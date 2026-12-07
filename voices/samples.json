@@ -2,7 +2,6 @@
   {"text": "I've built pieces other developers stand on.", "liked": false, "source": "2026-11-15, a cover letter"},
   {"text": "Please let us know once each location is confirmed, or if any team should be switched off first.", "liked": false, "source": "2026-10-14, a ticket comment"},
   {"text": "I'm passionate about building secure systems that make a real difference.", "liked": false, "source": "a rule of job:apply, since removed, against \"passionate\"; kept as a pitch"},
-  {"text": "At DeliverySlip I designed a caching layer that 3+ products use.", "liked": false, "source": "2026-11-15, a cover letter; the user agreed with the review"},
   {"text": "Technically deep problems suit me, and search is one of them.", "liked": false, "source": "2026-11-16, a cover letter; it passed the review and the user replaced it"},
   {"text": "The Amsterdam gate events work left us four new tickets, all in the backlog.", "liked": false, "source": "2026-11-16, a Slack reply the user said to rephrase"},
   {"text": "Your team needs someone who turns hard systems questions into experiments, measures what changed, and checks what AI tools hand back.", "liked": false, "source": "2026-11-17, a cover letter"},
@@ -12,6 +11,5 @@
   {"text": "He reviewed nearly as many PRs as he wrote, for engineers across every team, and my own work was better for it more than once.", "liked": false, "source": "2026-08-16, a recommendation the user kept; on 2026-12-06 the user rejected it when the reviewer heard its closing clause as written, a rounded-off phrase nobody says aloud"},
   {"text": "I haven't written Rust yet.", "liked": true, "source": "2026-11-14, a cover letter"},
   {"text": "We opened four tickets while working on Amsterdam's gate events. They're all in the backlog.", "liked": true, "source": "2026-11-16, the rewrite of the case above"},
-  {"text": "I'm applying for the Sr. Staff Software Engineer role on the Browser (New Products) team.", "liked": true, "source": "2026-11-17, a cover letter: the posting's own title, quoted as written"},
-  {"text": "The ticket would stop it at the form, and it has no owner yet.", "liked": false, "source": "2026-12-04, a Slack reply tagging a product owner about a new ticket; the user asked who speaks like this; ticket key and name replaced for the public export"}
+  {"text": "I'm applying for the Sr. Staff Software Engineer role on the Browser (New Products) team.", "liked": true, "source": "2026-11-17, a cover letter: the posting's own title, quoted as written"}
 ]

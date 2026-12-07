@@ -159,6 +159,8 @@ Reply to **every** finding, declines included, and report the list back: `Replie
 
 The score is Greptile's: with any other review bot the `score:` line says `none from this bot`, so this section ends at the push and the re-read gates. The bot scores the **pushed head commit**. Until the fixes are on GitHub, the score and the gates both describe the old code, however green the working tree is.
 
+On an approved PR (`.gate.review_decision` is `APPROVED`), any option you offer that pushes says the push may dismiss the approval, as a repo that dismisses stale approvals does. GitHub's branch-protection API cannot rule that out: it answers 404 to a non-admin as well as for an unprotected branch.
+
 Commit the fixes in ticket-first house style (`XYZ-1234: <summary>`), one message covering every fix including the gate fixes, push, and report the sha.
 
 Once the new head is on GitHub, fetch again everything §2 and §4 read, since the files §1 wrote describe the old code:

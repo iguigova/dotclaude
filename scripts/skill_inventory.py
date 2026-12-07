@@ -2273,7 +2273,9 @@ def piped_away() -> int:
     saved = os.dup(1)
     try:
         os.dup2(write_end, 1)
-        return emit("x" * 4096)
+        status = emit("x" * 4096)
+        sys.stdout.flush()   # what emit left buffered must not reach fd 1
+        return status
     finally:
         os.dup2(saved, 1)
         os.close(saved)

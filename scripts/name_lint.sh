@@ -256,8 +256,9 @@ nl_file() {  # FILE
   return $(( miss > 0 ))
 }
 
-# nl_missing FILE — the names FILE leaves unresolved, one per line.
-nl_missing() { nl_file "$1" | sed -n 's/^  MISSING    //p' | sort -u; }
+# nl_missing FILE — the names FILE leaves unresolved, one per line, in byte
+# order: uutils' comm compares bytes whatever the locale its sort follows.
+nl_missing() { nl_file "$1" | sed -n 's/^  MISSING    //p' | LC_ALL=C sort -u; }
 
 # nl_gate FILE — 0 unless the edit left a name unresolved, 2 when it cannot be
 # told. The HEAD copy is read outside the tree, so the run's project is what pins
@@ -275,7 +276,7 @@ nl_gate() {
   after=$(nl_missing "$f")
   local -a new=()
   while IFS= read -r n; do [[ -n "$n" ]] && new+=("$n"); done < <(
-    comm -13 <(printf '%s\n' "$before" | sed '/^$/d') <(printf '%s\n' "$after" | sed '/^$/d'))
+    LC_ALL=C comm -13 <(printf '%s\n' "$before" | sed '/^$/d') <(printf '%s\n' "$after" | sed '/^$/d'))
   printf 'gate %s: %s unresolved before this edit, %s now\n' "$rel" \
     "$(printf '%s\n' "$before" | grep -c .)" "$(printf '%s\n' "$after" | grep -c .)"
   [[ ${#new[@]} -eq 0 ]] && return 0
@@ -421,6 +422,12 @@ DOC
     '[[ "$(cd "'"$d"'" && "'"$self"'" --project "'"$d"'" --gate fresh.md 2>&1 \
         | grep -c "0 unresolved before this edit, 2 now")" == 1 ]]'
   rm "$d/fresh.md"
+  # Byte order and en_US order put these two names opposite ways round.
+  printf 'Neither `/agone` nor `.claude/scripts/gone.sh`.\n' > "$d/order.md"
+  git -C "$d" add order.md; git -C "$d" commit -qm order
+  sed -i 's|`/agone` nor ||' "$d/order.md"
+  check "dropping a name passes, in a locale that does not sort by byte" \
+    '(cd "$d" && LC_ALL=en_US.UTF-8 "$self" --project "$d" --gate order.md) >/dev/null 2>&1'
   check "a gate that cannot run is refused with 2, not failed with 1" \
     '{ out2=$(cd / && "'"$self"'" --project "'"$d"'" --gate /etc/hostname 2>&1); [[ $? -eq 2 ]]; } \
      && grep -q "is in no git repo" <<<"$out2"'

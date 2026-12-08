@@ -37,6 +37,14 @@ When the words allow more than one need, do not answer the one you
 assumed. Ask which they mean, and offer each plausible reading as a
 choice they can pick.
 
+## Claims first
+
+Before any text, list each fact the draft will state, with the output
+or link that shows it beside it: a query result, a `file:line`, a
+message, a ticket. Write only from that list. A fact with nothing
+beside it is measured first, or left out. A link the reader needs
+(a ticket, a comment) is on the list, so it is in the text.
+
 ## Team update voice
 
 Read `~/.claude/voices/team-update.md` before writing, and write in it.

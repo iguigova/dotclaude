@@ -14,6 +14,8 @@
 #   journal.sh -t "<TICKET> <topic>" -b "<outcome bullet>" [-b "<bullet>" …] \
 #              [--via /skill] [-n "<title> — <detail>" …] \
 #              [--placed "<id>: <placement> — <reason>" …] \
+#              [-p "<claim> — refuted if <result>" …] \
+#              [--outcome "<id>: held|refuted — <observed>" …] \
 #              [-c "<commit summary>" | --sha <sha>]
 #   journal.sh --bill "<entry-id>: <TICKET> worklog <id>|skipped — <why>" [--bill …]
 #   journal.sh --self-test   exercises the writer against a scratch history.
@@ -51,6 +53,14 @@
 #                The reason is prose and required. Repeatable. Rejected unless the
 #                id is open and not already closed by this call, so the queue
 #                cannot lie.
+#   -p/--predict "<claim> — refuted if <result>" — opens a prediction before
+#                the check that tests it runs. Both sides are required. Repeatable.
+#                Each gets a minted id, printed, and stays open until --outcome
+#                closes it. A prediction is not a note: /notes never sees it.
+#   --outcome    "<id>: held|refuted — <what was observed>" — closes an open
+#                prediction. Rejected unless an earlier entry opened the id and
+#                nothing has closed it, so the claim is on record before its
+#                result. journal_queue.sh --predictions lists them.
 #   -c/--commit  the message for a commit the user is to make. Renders
 #                `**Suggested commit:** \`<message>\``.
 #   --sha        the short sha of a commit this round already made. Renders
@@ -90,8 +100,8 @@
 #
 # Every field is one line. The history is line-oriented, so a newline in a field
 # would write lines no reader can tell from real records — a bullet could open or
-# close a note. -n and --placed also refuse a tab, since each becomes a TSV
-# field of journal_queue.sh.
+# close a note. -n, --placed, -p and --outcome also refuse a tab, since each
+# becomes a TSV field of journal_queue.sh.
 #
 # No field may carry a credential. The history is versioned, so a secret written
 # here is a secret in git history, which no later edit removes. The shapes below
@@ -314,6 +324,11 @@ self_test() {
   tap_run "a heading this writer cannot parse refuses the bill" \
     eval '! JOURNAL_HIST="$old" "$0" --bill "$entry: XYZ-7 worklog 1" >/dev/null 2>&1'
   tap_run "and leaves the history exactly as it was" cmp -s "$old.before" "$old"
+  # The predictions reader refuses such a history, so an entry closing nothing
+  # must not consult it.
+  tap_run "an entry with no outcome still lands in a history the reader refuses" \
+    eval 'env -u CLAUDE_CODE_SESSION_ID JOURNAL_HIST="$old" "$0" -t "XYZ-7 plain" -b b >/dev/null 2>&1 &&
+          grep -q "XYZ-7 plain" "$old"'
   rm -f "$old" "$old.before"
   rm -f "$h.before"
   for i in $(seq 10); do w -t "chore: race $i" -b b >/dev/null & done
@@ -323,10 +338,53 @@ self_test() {
   # Minted ids: entry headers and note openings, which share one namespace. A
   # close repeats the id it closes, so only openings are counted.
   minted_ids() {
-    grep -hoE '^(## [0-9-]{10} [0-9:]{5}|\*\*TODO:\*\*) \[[a-z0-9]{4}\]' "$h" | tr -dc 'a-z0-9\n'
+    grep -hoE '^(## [0-9-]{10} [0-9:]{5}|\*\*TODO:\*\*|\*\*Prediction:\*\*) \[[a-z0-9]{4}\]' "$h" | tr -dc 'a-z0-9\n'
   }
   tap_run "every id is still unique after a race" \
     eval '[[ $(minted_ids | sort -u | wc -l) -eq $(minted_ids | wc -l) ]]'
+
+  # A prediction is written before its check and closed by a later entry, so the
+  # history shows the claim stood before the result.
+  # Each refusal is asserted by its message: an unknown flag is refused too.
+  refused_as() {  # <message> <arg…>
+    local msg=$1; shift
+    out=$(w -t "chore: x" -b b "$@" || true); [[ "$out" == *"$msg"* ]]
+  }
+  tap_run "a prediction that names no refuting result is refused" \
+    refused_as "-p needs" -p "it works"
+  tap_run "a prediction with an empty claim is refused" \
+    refused_as "-p needs" -p " — refuted if it fails"
+  tap_run "a prediction with an empty refuting result is refused" \
+    refused_as "-p needs" -p "it works — refuted if "
+  tap_run "a prediction holding a tab is refused" \
+    refused_as "takes no tabs" -p "$(printf "a\tb — refuted if c")"
+  out=$(w -t "chore: predicts" -b b -p "the cache is stale — refuted if a fresh read differs")
+  id=$(sed -nE 's/^prediction opened: ([a-z0-9]{4}) .*/\1/p' <<<"$out")
+  tap_run "an opened prediction prints its minted id" eval '[[ -n "$id" ]]'
+  tap_run "and is written under its own marker" \
+    grep -qxF "**Prediction:** [$id] the cache is stale — refuted if a fresh read differs" "$h"
+  tap_run "a prediction is not a note" \
+    eval '! JOURNAL_HIST="$h" "$SCRIPTS_DIR/journal_queue.sh" --ids | grep -qx "$id"'
+  out=$(w -t "chore: x" -b b --outcome "$id: confirmed — x" || true)
+  tap_run "an outcome neither held nor refuted is refused" \
+    eval '[[ "$out" == *"--outcome needs"* ]]'
+  out=$(w -t "chore: x" -b b --outcome "zzzz: held — x" || true)
+  tap_run "an outcome for no open prediction is refused" \
+    eval '[[ "$out" == *"no open prediction with id"*zzzz* ]]'
+  out=$(w -t "chore: x" -b b --placed "$id: - — x" || true)
+  tap_run "a note's close cannot close a prediction" \
+    eval '[[ "$out" == *"no open note with id"* ]]'
+  out=$(w -t "chore: x" -b b --outcome "$id: held — a" --outcome "$id: held — b" || true)
+  tap_run "one prediction closed twice in one call is refused as such" \
+    eval '[[ "$out" == *"closed twice in this call"* ]]'
+  w -t "chore: checks" -b b --outcome "$id: refuted — the fresh read matched" >/dev/null
+  tap_run "an outcome is written under its own marker" \
+    grep -qxF "**Outcome:** [$id] refuted — the fresh read matched" "$h"
+  tap_run "a prediction with an outcome cannot be closed again" \
+    refused_as "no open prediction with id" --outcome "$id: held — x"
+  out=$(w --bill "zzzz: skipped — x" --outcome "$id: held — x" || true)
+  tap_run "an outcome alongside a bill is refused" \
+    eval '[[ "$out" == *"--bill takes no other field"* ]]'
   rm -f "$h"
 
   # Commit: the history, and nothing beside it, lands in the repo that holds it.
@@ -404,7 +462,7 @@ HIST=$(journal_hist journal.sh) || exit 1
 [[ -f "$HIST" ]] || { echo "journal.sh: no history at $HIST" >&2 ; exit 1 ; }
 
 topic="" ; via="" ; commit=""
-bullets=() ; notes=() ; closes=() ; bills=() ; shas=()
+bullets=() ; notes=() ; closes=() ; bills=() ; shas=() ; predictions=() ; outcomes=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -413,6 +471,8 @@ while [[ $# -gt 0 ]]; do
     --via)         flag_value "$@" ; via="$2"         ; shift 2 ;;
     -n|--note)     flag_value "$@" ; notes+=("$2")    ; shift 2 ;;
     --placed)      flag_value "$@" ; closes+=("$2")   ; shift 2 ;;
+    -p|--predict)  flag_value "$@" ; predictions+=("$2") ; shift 2 ;;
+    --outcome)     flag_value "$@" ; outcomes+=("$2") ; shift 2 ;;
     --bill)        flag_value "$@" ; bills+=("$2")    ; shift 2 ;;
     -c|--commit)   flag_value "$@" ; commit="$2"      ; shift 2 ;;
     --sha)         flag_value "$@" ; shas+=("$2")     ; shift 2 ;;
@@ -422,12 +482,14 @@ done
 
 fields=("$topic" "$via" "$commit" "${shas[@]+"${shas[@]}"}"
         "${bullets[@]+"${bullets[@]}"}" "${notes[@]+"${notes[@]}"}"
-        "${closes[@]+"${closes[@]}"}" "${bills[@]+"${bills[@]}"}")
+        "${closes[@]+"${closes[@]}"}" "${bills[@]+"${bills[@]}"}"
+        "${predictions[@]+"${predictions[@]}"}" "${outcomes[@]+"${outcomes[@]}"}")
 for f in "${fields[@]}"; do
   [[ "$f" != *$'\n'* ]] || { echo "journal.sh: every field is one line, got: $f" >&2 ; exit 1 ; }
 done
 # A queue field becomes a TSV column in journal_queue.sh's listing.
-for f in "${notes[@]+"${notes[@]}"}" "${closes[@]+"${closes[@]}"}"; do
+for f in "${notes[@]+"${notes[@]}"}" "${closes[@]+"${closes[@]}"}" \
+         "${predictions[@]+"${predictions[@]}"}" "${outcomes[@]+"${outcomes[@]}"}"; do
   [[ "$f" != *$'\t'* ]] || { echo "journal.sh: a queue field takes no tabs, got: $f" >&2 ; exit 1 ; }
 done
 for f in "${notes[@]+"${notes[@]}"}"; do
@@ -464,7 +526,15 @@ done
 [[ "$topic" != *"(via "* ]] || {
   echo "journal.sh: the topic must not name a via; pass it once, as --via" >&2 ; exit 1 ; }
 
-entry_fields="${topic}${via}${commit}${shas[*]-}${bullets[*]-}${notes[*]-}${closes[*]-}"
+entry_fields="${topic}${via}${commit}${shas[*]-}${bullets[*]-}${notes[*]-}${closes[*]-}${predictions[*]-}${outcomes[*]-}"
+
+# A prediction names its claim and the result that would refute it, both
+# non-empty: one with no refuting result is a check that cannot fail.
+for f in "${predictions[@]+"${predictions[@]}"}"; do
+  claim="${f%%"$JOURNAL_REFUTED_IF"*}" ; refuter="${f#*"$JOURNAL_REFUTED_IF"}"
+  [[ "$claim" != "$f" && -n "$claim" && -n "$refuter" ]] || {
+    echo "journal.sh: -p needs \"<claim>${JOURNAL_REFUTED_IF}<result>\", got: $f" >&2 ; exit 1 ; }
+done
 
 # A sha is checkable only if it is one, and a round either took its commits or has
 # one to suggest — carrying both says the commit is and is not yet made.
@@ -644,6 +714,29 @@ if [[ ${#closes[@]} -gt 0 ]]; then
   done
 fi
 
+# An outcome closes an open prediction, as a close does a note. The id is open
+# only once an earlier entry wrote it, so the claim stands in the history before
+# the result it is judged by.
+outcome_lines=()
+if [[ ${#outcomes[@]} -gt 0 ]]; then
+  ore=$(journal_outcome_re)
+  open_ids=$(JOURNAL_HIST="$HIST" "$SCRIPTS_DIR/journal_queue.sh" --predictions --ids)
+  closed_here=" "
+  for o in "${outcomes[@]}"; do
+    id="${o%%: *}" ; outcome="${o#*: }"
+    [[ "$id" != "$o" && "$id" =~ ^[a-z0-9]+$ && "$outcome" =~ $ore ]] || {
+      echo "journal.sh: --outcome needs \"<id>: held|refuted — <what was observed>\", got: $o" >&2
+      exit 1 ; }
+    [[ "$closed_here" != *" $id "* ]] || {
+      echo "journal.sh: --outcome: '$id' is closed twice in this call" >&2 ; exit 1 ; }
+    grep -qxF "$id" <<<"$open_ids" || {
+      echo "journal.sh: --outcome: no open prediction with id '$id'" >&2
+      echo "  open ids: ${open_ids//$'\n'/ }" >&2 ; exit 1 ; }
+    closed_here="${closed_here}${id} "
+    outcome_lines+=("$JOURNAL_OUTCOME_MARK [${id}] ${outcome}")
+  done
+fi
+
 # An id is never reused, even once closed: the open set is a set difference, so
 # a recycled id would inherit the earlier close and be born closed. Entry ids and
 # TODO ids share one namespace, so an id names one thing in the whole history.
@@ -670,6 +763,11 @@ for t in "${notes[@]+"${notes[@]}"}"; do
   note_lines+=("$JOURNAL_OPEN_MARK [${id}] ${t}")
   opened_lines+=("note opened: ${id} ${ticket:--} ${t}")
 done
+for t in "${predictions[@]+"${predictions[@]}"}"; do
+  id=$(mint_id)
+  note_lines+=("$JOURNAL_PREDICT_MARK [${id}] ${t}")
+  opened_lines+=("prediction opened: ${id} ${t}")
+done
 
 label="## ${ts} [${entry_id}] — ${topic}"
 [[ -n "$via" ]] && label="${label} (via ${via})"
@@ -677,6 +775,7 @@ block="${label}"$'\n'
 for b in "${bullets[@]}"; do block+=$'\n'"- ${b}"; done
 for l in "${note_lines[@]+"${note_lines[@]}"}"; do block+=$'\n'"$l"; done
 for l in "${close_lines[@]+"${close_lines[@]}"}"; do block+=$'\n'"$l"; done
+for l in "${outcome_lines[@]+"${outcome_lines[@]}"}"; do block+=$'\n'"$l"; done
 [[ -n "$commit" ]] && block+=$'\n'"**Suggested commit:** \`${commit}\`"
 if [[ ${#shas[@]} -gt 0 ]]; then
   block+=$'\n'"**Committed:**"

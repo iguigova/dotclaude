@@ -26,9 +26,13 @@ a direct message; the read-back and the printed ``edit`` hint then use the
 DM's own channel id. ``edit`` replaces the message at
 TS whole. Either then reads the message back, checks that every list
 item in FILE arrived as a list item and every table row as a table row,
-and prints its permalink. A
-mismatch exits 1 and says so; the message is already posted, so the
-fix is an ``edit``. ``--dry-run`` prints the payload and sends nothing.
+and prints its permalink. ``--dry-run`` prints the payload and sends nothing.
+
+Exit 0: done and confirmed. Exit 1: refused or failed, and nothing was sent.
+Exit 2: usage. Exit 3: the message is sent, but it did not render as written,
+or its read-back or its image failed after the send; the permalink is on
+stdout when it was read. A caller records a 3 as sent and never sends it
+again: the fix is an ``edit``.
 
 ``--image PATH`` uploads that file once the message has rendered, as the
 next reply in the same thread (under the new message when it is not
@@ -86,6 +90,9 @@ from tap import Tap
 SLACK_API = 'https://slack.com/api'
 MARKDOWN_LIMIT = 12000
 TIMEOUT = 30
+# The exit of a message that is sent but not as written, or whose read-back or
+# image failed after the send: a caller records it, and never sends it again.
+SENT_FLAWED = 3
 # conversations.replies answers this for a message that no longer exists.
 GONE = 'thread_not_found'
 # The refusal each reaction method answers when the change is already made:
@@ -417,17 +424,33 @@ def read_back(channel, ts):
 
 
 def confirm(channel, ts, markdown):
-    """Print the permalink; exit 1 when the message did not render."""
+    """Print the permalink, then the read-back's status."""
     link = call('chat.getPermalink', read_token(),
                 params={'channel': channel, 'message_ts': ts})['permalink']
     print(link)
-    problem = verdict(markdown, read_back(channel, ts))
-    if problem:
-        print(f'slack_post: sent but not rendered as written: {problem}; '
-              f'fix it with: slack_post.py edit {channel} {ts} FILE',
+    return rendered(channel, ts, verdict(markdown, read_back(channel, ts)))
+
+
+def rendered(channel, ts, problem):
+    """0, or SENT_FLAWED saying how the sent message differs from FILE."""
+    if not problem:
+        return 0
+    print(f'slack_post: sent but not rendered as written: {problem}; '
+          f'fix it with: slack_post.py edit {channel} {ts} FILE',
+          file=sys.stderr)
+    return SENT_FLAWED
+
+
+def after_send(channel, ts, step):
+    """step's status. The message is out, so a Slack failure in a step after
+    the send is SENT_FLAWED, never the 1 that says nothing was sent."""
+    try:
+        return step()
+    except SlackError as error:
+        print(f'slack_post: sent as {ts} in {channel}, but {error}; '
+              f'never send it again: fix it with slack_post.py edit',
               file=sys.stderr)
-        return 1
-    return 0
+        return SENT_FLAWED
 
 
 def drafted():
@@ -456,10 +479,15 @@ def post(channel, path, thread, broadcast, image, dry_run):
             print(json.dumps(upload_fields(Path(image).name, data)))
         return 0
     landed, ts = posted_at(sent)
-    status = confirm(landed, ts, markdown)
+    return after_send(landed, ts, lambda: settle(landed, ts, markdown, thread, image, data))
+
+
+def settle(channel, ts, markdown, thread, image, data):
+    """Confirm the sent message, then upload its image when it rendered."""
+    status = confirm(channel, ts, markdown)
     if status or not data:
         return status
-    attach(landed, image_thread(thread, ts), Path(image).name, data)
+    attach(channel, image_thread(thread, ts), Path(image).name, data)
     return 0
 
 
@@ -481,7 +509,9 @@ def posted_at(sent):
 def edit(channel, ts, path, dry_run):
     markdown = text_of(path)
     sent = send('chat.update', edit_payload(channel, ts, markdown), dry_run)
-    return 0 if sent is None else confirm(channel, ts, markdown)
+    if sent is None:
+        return 0
+    return after_send(channel, ts, lambda: confirm(channel, ts, markdown))
 
 
 def gone(msg):
@@ -734,7 +764,20 @@ def self_test(tmp):
           error_code({'ok': False, 'error': 'thread_not_found'}))
     self_test_react()
     self_test_gate(tmp)
+    self_test_sent()
     return SELF_TEST.end()
+
+
+def self_test_sent():
+    def fails():
+        raise SlackError('read-back timed out')
+    check('a read-back that differs from FILE is sent, not failed', SENT_FLAWED,
+          rendered('C1', '1.2', 'a list item arrived as text'))
+    check('a read-back that matches is done', 0, rendered('C1', '1.2', None))
+    check('a step after the send that fails is sent, not failed', SENT_FLAWED,
+          after_send('C1', '1.2', fails))
+    check('a step after the send passes its status through', 0,
+          after_send('C1', '1.2', lambda: 0))
 
 
 def self_test_react():

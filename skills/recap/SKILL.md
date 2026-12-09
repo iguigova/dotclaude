@@ -18,6 +18,14 @@ journal_queue.sh --session "$CLAUDE_CODE_SESSION_ID" --show
 
 Print its output verbatim and outside a code block. If it prints nothing, say so in one line.
 
+Next, **Predictions** — the predictions this session opened or closed, the same way:
+
+```bash
+journal_queue.sh --predictions --session "$CLAUDE_CODE_SESSION_ID" --show
+```
+
+Print it verbatim, then name each `refuted` one in a line: what it got wrong is what the session learned. An `open` one is a check whose result was never recorded, and goes under **Outstanding**. If it prints nothing, say so in one line.
+
 Then cover, as tight bullet points (omit any section that is empty):
 
 - **What this was about** — one line of context.

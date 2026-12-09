@@ -124,7 +124,7 @@
           },
           {
             "type": "command",
-            "command": "echo 'Credo nudge, before building: what is the cause, and does this address it rather than a symptom? Is this the simplest correct solution? Is it worth its cost?'"
+            "command": "echo 'Credo nudge: what is the cause, and does this address it rather than a symptom? What result would prove it wrong? Is this the simplest correct solution? Is it worth its cost?'"
           }
         ]
       }

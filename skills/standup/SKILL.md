@@ -55,7 +55,7 @@ Write the approved text to a file in the scratchpad, then post it:
 standup.py post <file>
 ```
 
-The script sends it through `slack_post.py`, which reads the reply back and prints its permalink; it exits 1 when a list item did not render as one. Give that link to the user. It then names the session `standup <posted time>` (e.g. `standup 2026-09-29 13:05 UTC`, the reply's Slack timestamp in UTC) through `session_rename.sh`; show the line it prints. A failed rename warns on stderr and does not undo the post.
+The script sends it through `slack_post.py`, which reads the reply back and prints its permalink; it exits 3 when the reply is sent but not as written, which is fixed with the edit below, never a second post. Give that link to the user. It then names the session `standup <posted time>` (e.g. `standup 2026-09-29 13:05 UTC`, the reply's Slack timestamp in UTC) through `session_rename.sh`; show the line it prints. A failed rename warns on stderr and does not undo the post.
 
 A correction after posting is an edit to the same message, not a second reply:
 

@@ -47,7 +47,7 @@ Confirm the text as `draft`'s "Check, then post" says, then post it:
 review_request_state.py send <KEY> <file> --expect <next from step 1>
 ```
 
-It posts only while `next` is unchanged, in the thread for a reply, also sent to the channel, and records a new thread on the ticket. Exit 4 means the state moved: show what it printed and redraft. Give the user the permalink it prints.
+It posts only while `next` is unchanged, in the thread for a reply, also sent to the channel, and records a new thread on the ticket. Exit 4 means the state moved: show what it printed and redraft. Exit 3 means it is sent but not as written: never send it again; `--help` says how it is fixed. Give the user the permalink it prints.
 
 ## 4. Record it
 

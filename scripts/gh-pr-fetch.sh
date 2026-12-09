@@ -36,8 +36,11 @@
 # a StatusContext carries context/state/targetUrl) — reading only one shape
 # silently scores half a PR's checks as absent. Each failed or pending entry is
 # {name, url}: the url is the page that shows why, so no step needs `gh pr checks`
-# to find it, and an Actions url carries the run id `gh run view` takes. A check that is SKIPPED or NEUTRAL is neither
-# failed nor pending, because neither blocks a merge.
+# to find it, and an Actions url carries the run id `gh run view` takes. Each check
+# counts once, by its newest run, so a run a re-run superseded is not counted. A
+# run that SUCCEEDED, was SKIPPED or is NEUTRAL passed, one not yet finished is
+# pending, and any other is failed: the rule gh-ticket-prs.sh and ticket_prs.py
+# count by.
 #
 # Each review carries the `commit` it was submitted against, which is what makes
 # a re-review possible: a review whose commit is not `head_sha` was written
@@ -59,23 +62,27 @@ TICKET_JQ='[ (.title + " " + (.headRefName // "")) | scan("[A-Z]+-[0-9]+") ] | (
 # The merge gate, folded from `gh pr view` meta. Split out so --self-test can
 # drive it over both statusCheckRollup element shapes offline.
 GATE_JQ='
+def verdict:
+  if has("state") then
+    ({"SUCCESS": "pass", "PENDING": "pending", "EXPECTED": "pending"}[.state] // "fail")
+  elif .status != "COMPLETED" then "pending"
+  else ({"SUCCESS": "pass", "SKIPPED": "pass", "NEUTRAL": "pass"}[.conclusion] // "fail")
+  end;
+def check: [.workflowName // "", .name // .context];
+def newest: (group_by(check) | map(max_by(.startedAt // "~"))) as $keep
+  | [ .[] | select(. as $run | any($keep[]; . == $run)) ];
 {
   mergeable:       (.mergeable // "UNKNOWN"),
   merge_state:     (.mergeStateStatus // "UNKNOWN"),
   review_decision: (.reviewDecision // ""),
   checks: (
-    [ (.statusCheckRollup // [])[]
+    [ (.statusCheckRollup // []) | newest[]
       | { name: (.name // .context // "?"),
           url:  (.detailsUrl // .targetUrl // null),
-          state: (
-            if   ((.status // null) != null and .status != "COMPLETED") then "PENDING"
-            elif ((.conclusion // null) != null)                        then .conclusion
-            elif ((.state // null) != null)                             then .state
-            else "PENDING" end
-          ) } ]
+          verdict: verdict } ]
     | { total:   length,
-        failed:  [ .[] | select(.state as $s | ["FAILURE","TIMED_OUT","CANCELLED","ACTION_REQUIRED","ERROR","STARTUP_FAILURE","STALE"] | index($s)) | {name, url} ],
-        pending: [ .[] | select(.state as $s | ["PENDING","EXPECTED","QUEUED","IN_PROGRESS","WAITING","REQUESTED"]                     | index($s)) | {name, url} ] }
+        failed:  [ .[] | select(.verdict == "fail")    | {name, url} ],
+        pending: [ .[] | select(.verdict == "pending") | {name, url} ] }
   )
 }'
 
@@ -115,6 +122,16 @@ if [[ "${1:-}" == "--self-test" ]]; then
   # SKIPPED and NEUTRAL block nothing, so they belong in neither bucket.
   gate "a skipped check is not failed"  "$MIXED" '[.checks.failed[].name] | index("skipme")'  'null'
   gate "a skipped check is not pending" "$MIXED" '[.checks.pending[].name] | index("skipme")' 'null'
+  # A re-run supersedes the run before it, as gh-ticket-prs.sh and ticket_prs.py count it.
+  RERUN='{"statusCheckRollup":[
+    {"workflowName":"ci","name":"test","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T00:02:00Z"},
+    {"workflowName":"ci","name":"test","status":"COMPLETED","conclusion":"CANCELLED","startedAt":"2026-01-01T00:01:00Z"},
+    {"workflowName":"deploy","name":"test","status":"COMPLETED","conclusion":"STARTUP_FAILURE","startedAt":"2026-01-01T00:01:00Z"}]}'
+  gate "a check re-run counts once, by its newest run" "$RERUN" '.checks.total' '2'
+  gate "so a run its re-run superseded is not failed, and one name in two workflows is two checks" \
+    "$RERUN" '[.checks.failed[].name]' '["test"]'
+  gate "a conclusion that is neither a pass nor pending is failed" \
+    '{"statusCheckRollup":[{"name":"n","status":"COMPLETED","conclusion":"SOMETHING_NEW"}]}' '[.checks.failed[].name]' '["n"]'
   # A PR with no checks at all must fold to zero, not to null or an error.
   gate "no rollup folds to zero checks" '{"mergeable":"MERGEABLE"}' '.checks' '{"total":0,"failed":[],"pending":[]}'
   gate "no rollup keeps mergeable" '{"mergeable":"MERGEABLE"}' '.mergeable' '"MERGEABLE"'

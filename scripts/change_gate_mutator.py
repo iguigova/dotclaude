@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """change_gate_mutator.py — change_gate.py's the mutator: the mutants of a changed line, and running the tests against each on its own copy.
 
-Imported, never run; ``python3 change_gate_mutator.py --self-test`` runs change_gate's whole
-suite: the parts are one tool, and the cases that pin one part sit beside another.
+Imported, never run; ``python3 change_gate_mutator.py --self-test`` runs the cases that pin this part,
+and change_gate.py --self-test runs those that pin its dispatch.
 """
 
 import dataclasses
@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tap import Tap  # noqa: E402
 from group_run import run as run_group  # noqa: E402
-from change_gate_base import COPY_SKIP, Change, EQUIVALENT, FIXTURE_SH, PY_TEXT, Verdict, added_lines, blank, code_part, git, runner, shell_code, test_region  # noqa: E402
+from change_gate_base import COPY_SKIP, Change, EQUIVALENT, Verdict, added_lines, code_part, git, shell_code  # noqa: E402
 
 PROJECT_FILE = Path(__file__).resolve().parent / "project_file.sh"
 
@@ -95,6 +95,16 @@ OPERATORS = {
         *word("if", "unless"), *pair(".any?", ".none?"),
     ],
 }
+
+
+PY_TEXT = {tokenize.STRING, tokenize.COMMENT} | {getattr(tokenize, n) for n in ("FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END") if hasattr(tokenize, n)}
+
+
+def blank(chars: list[list[str]], start: tuple[int, int], end: tuple[int, int]) -> None:
+    for row in range(start[0], end[0] + 1):
+        line = chars[row - 1]
+        lo, hi = (start[1] if row == start[0] else 0), (end[1] if row == end[0] else len(line))
+        line[lo:hi] = " " * (hi - lo)
 
 
 def python_code(text: str) -> list[str]:
@@ -312,12 +322,6 @@ def self_test_masks(t: Tap) -> None:
             str([len(c) for c in code]))
     t.check("<" not in code[1] and "==" not in code[2] and "a < b" in code[3] and ">" not in code[3] and "and" not in code[3],
             "a multi-line string and a comment are not code, an f-string expression is", *code)
-    sh_lines = FIXTURE_SH.splitlines()
-    t.check(test_region(sh_lines, "shell") == {3, 4, 5, 6, 7}, "a shell self-test block is test code, to its fi",
-            str(test_region(sh_lines, "shell")))
-    py_lines = ["def f(a):", "    return a", "def self_test():", "    t = 1", "", "    return t == 1", "x = 1"]
-    t.check(test_region(py_lines, "python") == {3, 4, 5, 6}, "a Python self_test function is test code, to its dedent",
-            str(test_region(py_lines, "python")))
 
 
 def self_test_groups(t: Tap) -> None:
@@ -398,30 +402,32 @@ def self_test_stamps(t: Tap) -> None:
         t.check(lived == mutants[:1], "each mutant is judged as written, never by a stale .pyc", repr(lived))
 
 
-def self_test_edges(t: Tap) -> None:
-    from change_gate_tools import accepted
+def self_test_lines(t: Tap) -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        for name, body, want in (("a.py", "x\n", "python3"), ("b.sh", "#!/usr/bin/env python3\n", "python3"), ("c.sh", "#!/bin/sh\n", "bash")):
-            (Path(tmp) / name).write_text(body)
-            t.check(runner(Path(tmp) / name) == want, f"{name} runs under {want}, as the sweep runs it")
-    t.check(code_part("# a == b\n", "shell") == "" and code_part("a == b  # c\n", "ruby") == "a == b  ", "a line that opens with a hash is all comment")
+        work = Path(tmp)
+        (work / "f.py").write_text("x = 1 > 0\ny = 2\nz = 3\n")
+        found = mutants_of(work, Change("f.py", frozenset({1})), "python")
+        t.check(found and all(m.after.endswith("\n") for m in found), "a mutant keeps its line's newline", *[m.after for m in found])
+        lived = survivors(work, found, lambda _m: (["grep", "-qx", "y = 2", "f.py"], 10), tap=False)
+        t.check(lived == found and (work / "f.py").read_text() == "x = 1 > 0\ny = 2\nz = 3\n",
+                "a mutant changes its own line alone, and the file is restored after", (work / "f.py").read_text())
+
+
+def self_test_edges(t: Tap) -> None:
     t.check(not passes(["/nonexistent/x"], Path("."), 10, tap=False) and not passes(["sleep", "5"], Path("."), 0.1, tap=False),
             "a command that cannot start or overruns its timeout has not passed")
     self_test_groups(t)
-    t.check(test_region(["x=1", "self_test() { echo; }", "y=2"], "shell") == {2}, "a one-line shell self_test is test code alone")
-    t.check(test_region(["x=1", "self_test_e2e() {", "  echo", "}", "y=2"], "shell") == {2, 3, 4},
-            "a shell self_test_ helper is test code, as a Python one is")
-    lines = ["a = 1\n", "# mutation: equivalent — why\n"]
-    with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "f").write_text("".join(lines))
-        t.check(accepted(Path(tmp), "f", 2) and not accepted(Path(tmp), "f", 0) and not accepted(Path(tmp), "f", 3),
-                "a survivor is accepted only on a real line marked equivalent")
     t.check(not passes(["sh", "-c", "exit 0"], Path("."), 10, tap=True), "a self-test that prints no plan has not passed")
 
 def self_test() -> int:
-    from change_gate import self_test as whole
-
-    return whole()
+    t = Tap()
+    self_test_mutants(t)
+    self_test_masks(t)
+    self_test_edges(t)
+    self_test_lines(t)
+    self_test_copies(t)
+    self_test_stamps(t)
+    return t.end()
 
 
 if __name__ == "__main__":

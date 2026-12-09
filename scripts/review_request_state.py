@@ -63,8 +63,11 @@ first, in the KEY form's shape. A thread is read, never written: the outcome
 is a reaction slack_post.py adds to the root the user approves.
 
 Exit 0: done. Exit 1: a usage error, or the project names no review channel.
-Exit 2: Slack, GitHub or Jira could not be read or written. Exit 4: ``send``
-found ``next`` changed, and posted nothing. It reads Slack with the
+Exit 2: Slack, GitHub or Jira could not be read or written. Exit 3: ``send``
+posted, but slack_post.py exited 3, the message not as written or not read
+back: the thread is recorded and {"permalink", "thread"} printed when its
+permalink was read, and the message is fixed with slack_post.py edit, never
+sent again. Exit 4: ``send`` found ``next`` changed, and posted nothing. It reads Slack with the
 project's ``.secrets/slack-token`` (slack_thread.py).
 """
 import argparse
@@ -87,6 +90,21 @@ GLOBAL_ID = 'slack-review-thread'
 
 class Changed(Exception):
     """send found next changed since the text was approved."""
+
+
+class SentFlawed(Exception):
+    """slack_post.py sent the message but exited 3: not as written, or not read
+    back. ``result`` is what send records and prints, or None when no
+    permalink was read, so nothing could be recorded."""
+
+    def __init__(self, result):
+        super().__init__('the message is sent, but slack_post.py reports it not as written'
+                         ' or not read back (above); never send it again: fix it with slack_post.py edit')
+        self.result = result
+
+
+# slack_post.py's exit for a message that is sent, but not as written.
+SENT_FLAWED = 3
 
 
 # ── Pure steps ───────────────────────────────────────────────────────
@@ -281,9 +299,19 @@ class World:
         if thread_ts:
             cmd += ['--thread', thread_ts, '--broadcast']
         out = self.run(*cmd)
-        if out.returncode:
+        if out.returncode not in (0, SENT_FLAWED):
             raise RuntimeError(out.stderr.strip() or out.stdout.strip() or 'slack_post.py failed')
-        return out.stdout.strip().splitlines()[-1]
+        sys.stderr.write(out.stderr)
+        link = posted_link(out.stdout)
+        if link is None and out.returncode == SENT_FLAWED:
+            raise SentFlawed(None)
+        return link, out.returncode == 0
+
+
+def posted_link(stdout):
+    """The permalink slack_post.py printed last, or None when it printed none."""
+    lines = stdout.strip().splitlines()
+    return lines[-1] if lines and lines[-1].startswith('http') else None
 
 
 def search(world, query):
@@ -370,11 +398,14 @@ def send(key, path, expect, world=None):
         raise Changed(f"next is {now['next']}, not {expect}: new {now['new']}, "
                       f"rereview {[r['url'] for r in now['rereview']]}, waiting {now['waiting']}")
     thread = now['thread']
-    permalink = world.post(now['channel'], path, thread['ts'] if thread else None)
+    permalink, as_written = world.post(now['channel'], path, thread['ts'] if thread else None)
     parent = bare(permalink) if expect == 'post' else thread['permalink']
     if expect == 'post' or not thread['recorded']:
         world.record(key, parent)
-    return {'permalink': permalink, 'thread': parent}
+    result = {'permalink': permalink, 'thread': parent}
+    if not as_written:
+        raise SentFlawed(result)
+    return result
 
 
 def pr_thread(url, world=None):
@@ -440,7 +471,7 @@ class FakeSlack:
         return f'utc-{ts}'
 
 
-def fake_dir(prs_out='', prs_rc=0, recorded=None, link_rc=None, post_rc=0, set_rc=0):
+def fake_dir(prs_out='', prs_rc=0, recorded=None, link_rc=None, post_rc=0, set_rc=0, post_link=True):
     """A scripts dir whose helpers are canned shell scripts that log their arguments."""
     import tempfile
     d = Path(tempfile.mkdtemp())
@@ -457,8 +488,9 @@ def fake_dir(prs_out='', prs_rc=0, recorded=None, link_rc=None, post_rc=0, set_r
                                f'[ {get_rc} = 1 ] && echo jira down >&2; exit {get_rc}; fi\n'
                                f'[ {set_rc} = 0 ] || {{ echo refused >&2; exit 1; }}',
         'slack_post.py': f'echo "$@" >> {d}/post.log\n'
-                         f'[ {post_rc} = 0 ] || {{ echo not posted; exit 1; }}\n'
-                         'echo ok\necho https://s/archives/C1/p9000000000000009',
+                         f'[ {post_rc} = 1 ] && {{ echo not posted; exit 1; }}\n'
+                         + ('echo ok\necho https://s/archives/C1/p9000000000000009\n' if post_link else '')
+                         + f'exit {post_rc}',
         'gh': 'case "$2" in users/a) echo "Ann Lee" ;; users/z) exit 1 ;; *) echo "" ;; esac',
     }
     for name, body in scripts.items():
@@ -654,6 +686,29 @@ def state_tests(t):
     t.check(str(changed).startswith('next is post, not reply'), 'a changed next says what it is now',
             f'{changed}')
     t.check(log(d, 'post.log') == [], 'a changed next posts nothing')
+    self_test_send_flawed(t)
+
+
+def self_test_send_flawed(t):
+    """slack_post.py's 3: the message is out, so it is recorded and never sent again."""
+    d = fake_dir(json.dumps(pr(1)) + '\n', post_rc=3)
+    try:
+        send('A-1', 'f.md', 'post', World(FakeSlack([], []), d))
+        flawed = None
+    except SentFlawed as error:
+        flawed = error.result
+    t.check(flawed == {'permalink': 'https://s/archives/C1/p9000000000000009',
+                       'thread': 'https://s/archives/C1/p9000000000000009'},
+            'a post sent but not as written raises with what was sent', f'{flawed}')
+    t.check(log(d, 'jira.log')[-1].startswith('set A-1'), 'and its thread is recorded on the ticket')
+    d = fake_dir(json.dumps(pr(1)) + '\n', post_rc=3, post_link=False)
+    try:
+        send('A-1', 'f.md', 'post', World(FakeSlack([], []), d))
+        flawed = 'returned'
+    except SentFlawed as error:
+        flawed = error.result
+    t.check(flawed is None and not any(l.startswith('set') for l in log(d, 'jira.log')),
+            'a post sent with no permalink read raises with nothing to record', f'{flawed}')
 
 
 def reviewer_tests(t):
@@ -785,6 +840,11 @@ def main(argv):
     except Changed as error:
         print(f'review_request_state: {error}', file=sys.stderr)
         return 4
+    except SentFlawed as error:
+        print(f'review_request_state: {error}', file=sys.stderr)
+        if error.result:
+            print(json.dumps(error.result, indent=1))
+        return 3
     except Exception as error:  # a Slack, GitHub or Jira call failed: nothing is whole
         print(f'review_request_state: {error}', file=sys.stderr)
         return 2

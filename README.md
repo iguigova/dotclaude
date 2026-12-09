@@ -47,7 +47,8 @@ JavaScript and TypeScript, Go, Dart, Rust, Clojure and Haskell, naming a languag
 test command with `--test` where the gate cannot find one. For Python it reuses the coverage file CI already wrote.
 C# has no mutation runner yet, so a C# change fails the gate. A change
 is committed only when that selftest passes, and the session records it in a
-journal.
+journal. A check that settles a decision is written there before it runs, with
+the result that would prove it wrong, and what it showed goes in a later entry.
 
 ## Memory
 

@@ -177,13 +177,24 @@ def newest_runs(nodes):
     return list(latest.values())
 
 
+# What a check's newest run answers when it has not failed: anything else is
+# a failure, as gh-ticket-prs.sh and gh-pr-fetch.sh count it. A check run with
+# no conclusion has not finished.
+PASSED = ('SUCCESS', 'SKIPPED', 'NEUTRAL')
+PENDING = ('PENDING', 'EXPECTED')
+
+
+def is_failed(node):
+    answer = node.get('conclusion') or node.get('state')
+    return answer is not None and answer not in PASSED + PENDING
+
+
 def failed_checks(pr):
     nodes = pr['commits']['nodes']
     rollup = nodes[0]['commit']['statusCheckRollup'] if nodes else None
-    bad = ('FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED')
     return [n.get('name') or n.get('context')
             for n in newest_runs((rollup or {}).get('contexts', {}).get('nodes', []))
-            if (n.get('conclusion') or n.get('state')) in bad]
+            if is_failed(n)]
 
 
 def report_pr(key, hit):
@@ -411,6 +422,12 @@ def self_test():
                 dict(run('deploy', 'test', 'FAILURE'), startedAt='2026-01-01T00:01:00Z'),
                 dict(run('ci', 'test', 'SUCCESS'), startedAt='2026-01-01T00:02:00Z'))),
             ['test']),
+        'a conclusion that is neither a pass nor pending is failed, as the other readers count it': (
+            failed_checks(rollup({'name': 'a', 'conclusion': 'STALE'}, {'name': 'b', 'conclusion': 'STARTUP_FAILURE'},
+                                 {'name': 'c', 'conclusion': 'NEUTRAL'}, {'name': 'd', 'conclusion': 'SKIPPED'},
+                                 {'context': 'e', 'state': 'PENDING'}, {'context': 'f', 'state': 'EXPECTED'},
+                                 {'name': 'g', 'conclusion': None})),
+            ['a', 'b']),
         'no rollup is no failures': (
             failed_checks({'commits': {'nodes': [{'commit': {
                 'statusCheckRollup': None}}]}}), []),

@@ -1142,7 +1142,8 @@ Docstring format above is the Python-specific mechanics. What a comment or docst
   `<repo>/.venv/bin/python -m pytest`. When CI's own run already recorded
   per-test coverage (`--cov-context=test`), `--coverage <file>` hands that
   file over, and the gate reruns only the tests covering the changed lines
-  instead of the whole suite.
+  instead of the whole suite. A changed file that file never recorded, such
+  as one outside its `--cov` root, is measured by the gate's own run instead.
 - **A script that offers `--self-test` is tested by it.** Its `self_test`
   functions are test code and are not mutated, so the self-test's helpers
   belong inside them. It runs inside `tap.py`'s `scratch()`, which removes

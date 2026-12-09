@@ -30,8 +30,24 @@ JOURNAL_NOTE_SEP=' — '
 # shellcheck disable=SC2034
 JOURNAL_NOTE_TITLE_MAX=60
 
-# journal_note_lines — journal_queue.sh's TSV on stdin, as the table a person
-# reads. Every report of a note prints this and nothing of its own, because a
+# Predictions: a claim and the result that would refute it, written before the
+# check runs, and its outcome, written by a later entry once the result is in.
+# They open and close as notes do, under markers of their own, so /notes never
+# places one and an open prediction never counts as a thing to author.
+# shellcheck disable=SC2034
+JOURNAL_PREDICT_MARK='**Prediction:**'
+# shellcheck disable=SC2034
+JOURNAL_OUTCOME_MARK='**Outcome:**'
+# shellcheck disable=SC2034
+JOURNAL_REFUTED_IF=' — refuted if '
+
+# journal_outcome_re — the grammar an outcome must match: `held|refuted — <what
+# was observed>`. What was observed is required, because a bare verdict cannot be
+# checked against the result it claims.
+journal_outcome_re() { printf '^(held|refuted) — .+$'; }
+
+# journal_note_lines [LABEL] — journal_queue.sh's TSV on stdin, as the table a
+# person reads, the text column headed LABEL (default `note`). Every report of a note prints this and nothing of its own, because a
 # note is reported by its id and its whole text: an id alone is nothing the
 # reader can weigh, and a paraphrase is a different claim from the one written.
 #
@@ -49,8 +65,8 @@ JOURNAL_NOTE_TITLE_MAX=60
 # locale and not counting UTF-8 continuation bytes, which every awk does alike. The shape is read
 # from the column count, so either listing pipes straight in; empty input
 # prints nothing, header included.
-journal_note_lines() {
-  LC_ALL=C awk -F'\t' '
+journal_note_lines() {  # [label]
+  LC_ALL=C awk -F'\t' -v label="${1:-note}" '
     function esc(v) { gsub(/\|/, "\\|", v); return v }
     function width(v,  t) { t = v; return length(v) - gsub(/[\200-\277]/, "", t) }
     function pad(v, n) { while (width(v) < n) v = v " "; return v }
@@ -69,8 +85,8 @@ journal_note_lines() {
       if (!n) exit bad
       cols = shape == 5 ? 4 : 5
       note = shape == 5 ? 4 : 2
-      if (shape == 5) split("id ticket age note", h, " ")
-      else split("id note status resolution ticket", h, " ")
+      if (shape == 5) split("id ticket age " label, h, " ")
+      else split("id " label " status resolution ticket", h, " ")
       for (j = 1; j <= cols; j++) { w[j] = width(h[j])
         for (i = 1; i <= n; i++) { c[i,j] = esc(c[i,j]); if (width(c[i,j]) > w[j]) w[j] = width(c[i,j]) } }
       line = "|"; sep = "|"
@@ -191,5 +207,16 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   tap_fails "a listing of mixed shapes is refused" \
     journal_note_lines < <(printf 'a\t1\t2\t3\t4\nb\t1\t2\t3\t4\t5\n')
   tap_fails "a short row is refused" journal_note_lines < <(printf 'a\tb\n')
+  tap_is "a label names the text column, so a prediction is not shown as a note" \
+    "$(journal_note_lines prediction < <(printf 'ab12\t2026-01-01 00:00\t3d\t-\tx — refuted if y\n') | head -1)" \
+    '| id   | ticket | age | prediction |'
+  ore=$(journal_outcome_re)
+  for c in 'held — 3 of 3 passed' 'refuted — the test passed on the old code'; do
+    tap_run "an outcome that held or was refuted, with what was seen, is accepted: $c" matches "$c" "$ore"
+  done
+  for c in 'held' 'held — ' 'confirmed — x' 'refuted - x'; do
+    tap_fails "an outcome missing what was seen, or neither held nor refuted, is refused: $c" \
+      matches "$c" "$ore"
+  done
   tap_end
 fi

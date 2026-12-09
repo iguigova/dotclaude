@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """change_gate_complexity.py — change_gate.py's the complexity check: lizard's count, and the shell count change_gate makes itself.
 
-Imported, never run; ``python3 change_gate_complexity.py --self-test`` runs change_gate's whole
-suite: the parts are one tool, and the cases that pin one part sit beside another.
+Imported, never run; ``python3 change_gate_complexity.py --self-test`` runs the cases that pin this part,
+and change_gate.py --self-test runs those that pin its dispatch.
 """
 
 import csv
 import io
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tap import Tap  # noqa: E402
-from change_gate_base import Change, LIZARD, MAX_CCN, MEASURED, Verdict, block_end, missing, self_test_env, self_test_files, self_test_run, shell_code, test_region  # noqa: E402
+from change_gate_base import Change, LIZARD, MAX_CCN, MEASURED, Verdict, block_end, missing, self_test_env, self_test_files, self_test_repo, self_test_run, shell_code, test_region  # noqa: E402
 
 
 # ---------------------------------------------------------------- complexity
@@ -153,9 +155,14 @@ def self_test_shell_ccn(t: Tap) -> None:
     t.check(over(tests) == [], "a self-test is not counted: self_test, a name ending in it, or the --self-test block", *over(tests))
 
 def self_test() -> int:
-    from change_gate import self_test as whole
-
-    return whole()
+    from change_gate_tools import self_test_fakes
+    t = Tap()
+    self_test_shell_ccn(t)
+    with tempfile.TemporaryDirectory() as tmp:
+        fakes = self_test_fakes(Path(tmp) / "fakes")
+        with self_test_env(PATH=f"{fakes}:{os.environ['PATH']}"):
+            self_test_complexity(t, self_test_repo(Path(tmp)))
+    return t.end()
 
 
 if __name__ == "__main__":

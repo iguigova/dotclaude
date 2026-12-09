@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """change_gate_base.py — change_gate.py's the files a change touched, the verdicts, and how a line's code is read apart from its text and its tests.
 
-Imported, never run; ``python3 change_gate_base.py --self-test`` runs change_gate's whole
-suite: the parts are one tool, and the cases that pin one part sit beside another.
+Imported, never run; ``python3 change_gate_base.py --self-test`` runs the cases that pin this part,
+and change_gate.py --self-test runs those that pin its dispatch.
 """
 
 import contextlib
@@ -15,7 +15,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tokenize
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -219,16 +218,6 @@ def code_part(line: str, language: str) -> str:
     return blanked[: comment.start()] if comment else blanked
 
 
-PY_TEXT = {tokenize.STRING, tokenize.COMMENT} | {getattr(tokenize, n) for n in ("FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END") if hasattr(tokenize, n)}
-
-
-def blank(chars: list[list[str]], start: tuple[int, int], end: tuple[int, int]) -> None:
-    for row in range(start[0], end[0] + 1):
-        line = chars[row - 1]
-        lo, hi = (start[1] if row == start[0] else 0), (end[1] if row == end[0] else len(line))
-        line[lo:hi] = " " * (hi - lo)
-
-
 SHELL_TEST_START = re.compile(r"^(\s*)(self_test\w*\s*\(\)\s*\{|if .*--self-test.*;\s*then\s*$)")
 
 
@@ -320,6 +309,46 @@ def self_test_moves(t: Tap) -> None:
         t.check(got == [Change("b.sh", frozenset({4}))], "a moved file counts only the line the move edited", str(got))
 
 
+def self_test_reading(t: Tap) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, body, want in (("a.py", "x\n", "python3"), ("b.sh", "#!/usr/bin/env python3\n", "python3"), ("c.sh", "#!/bin/sh\n", "bash")):
+            (Path(tmp) / name).write_text(body)
+            t.check(runner(Path(tmp) / name) == want, f"{name} runs under {want}, as the sweep runs it")
+        for name, body, want in (("t.sh", "# --self-test\n", True), ("u.sh", "echo\n", False), ("t.rb", "# --self-test\n", False)):
+            (Path(tmp) / name).write_text(body)
+            t.check(is_self_tested(Path(tmp) / name) == want, f"{name} {'offers' if want else 'does not offer'} a self-test the gate runs")
+    t.check(code_part("# a == b\n", "shell") == "" and code_part("a == b  # c\n", "ruby") == "a == b  ", "a line that opens with a hash is all comment")
+    t.check("&& a" in shell_code("cat <<EOF && a\nb && c\nEOF\n")[0] and "&&" not in shell_code("cat <<EOF && a\nb && c\nEOF\n")[1],
+            "a heredoc's opening line stays code and its body is blanked", *shell_code("cat <<EOF && a\nb && c\nEOF\n"))
+    verdict = Verdict()
+    with contextlib.redirect_stdout(io.StringIO()):
+        absent = missing("no-such-tool-x", verdict, "x")
+    t.check(find_tool("sh") and not missing("sh", verdict, "x") and absent and verdict.failed == 1,
+            "a tool on PATH is found, and a missing one fails the verdict once")
+    sh_lines = FIXTURE_SH.splitlines()
+    t.check(test_region(sh_lines, "shell") == {3, 4, 5, 6, 7}, "a shell self-test block is test code, to its fi",
+            str(test_region(sh_lines, "shell")))
+    py_lines = ["def f(a):", "    return a", "def self_test():", "    t = 1", "", "    return t == 1", "x = 1"]
+    t.check(test_region(py_lines, "python") == {3, 4, 5, 6}, "a Python self_test function is test code, to its dedent",
+            str(test_region(py_lines, "python")))
+    t.check(test_region(["x = 1", "def self_test():", "    return 1"], "python") == {2, 3}, "a Python self_test at the end of a file runs to its end")
+    t.check(test_region(["x=1", "self_test() { echo; }", "y=2"], "shell") == {2}, "a one-line shell self_test is test code alone")
+    t.check(test_region(["x=1", "self_test_e2e() {", "  echo", "}", "y=2"], "shell") == {2, 3, 4},
+            "a shell self_test_ helper is test code, as a Python one is")
+
+
+def self_test_bases(t: Tap) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = self_test_repo(Path(tmp))
+        clone = Path(tmp) / "clone"
+        subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
+        head = git(repo, "rev-parse", "HEAD").strip()
+        git(clone, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "ahead")
+        status, out = self_test_run(clone, "--check", "complexity")
+        t.check(default_base(clone).startswith("refs/remotes/origin/") and default_base(repo) == "HEAD" and f"base {head}," in out,
+                "the base is the merge-base with origin's default branch, or HEAD with no origin", out)
+
+
 @contextlib.contextmanager
 def self_test_env(**values: str | None):
     """The environment with these values for the block; None unsets one."""
@@ -342,9 +371,11 @@ def self_test_files(repo: Path, files: dict[str, str]) -> None:
         (repo / path).write_text(body)
 
 def self_test() -> int:
-    from change_gate import self_test as whole
-
-    return whole()
+    t = Tap()
+    self_test_moves(t)
+    self_test_reading(t)
+    self_test_bases(t)
+    return t.end()
 
 
 if __name__ == "__main__":

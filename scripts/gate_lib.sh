@@ -38,6 +38,7 @@ GATE_SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$GATE_SCRIPTS/tap.sh"
 fail=0
 JOBS=$(nproc 2>/dev/null || echo 4)
+SELF_TEST_SECONDS=120  # one self-test's limit; past it the run is stopped and fails
 
 # need — a missing tool used to print a `note:` and skip, the worst outcome a gate
 # has: the check does not run, nothing says FAIL, and the run still ends in PASS.
@@ -109,7 +110,7 @@ self_test_of() {  # <script>
   is_python "$1" && runner=python3
   mkdir "$work/$name.tmp" || return 1
   # shellcheck disable=SC2016  # the inner shell expands its own arguments
-  (cd "${1%/*}" && TMPDIR="$work/$name.tmp" "$GATE_SCRIPTS/group_run.py" --timeout 120 -- \
+  (cd "${1%/*}" && TMPDIR="$work/$name.tmp" "$GATE_SCRIPTS/group_run.py" --timeout "$SELF_TEST_SECONDS" -- \
     bash -c 'trap "" PIPE; exec "$@"' _ "$runner" "./$name" --self-test) \
     >"$work/$name.tap" 2>"$work/$name.err"
 }
@@ -148,7 +149,8 @@ swept() {  # <file>
 # verdict_of — one script's line from its TAP and exit status in <work>, and
 # under a failure its failed cases and the end of its stderr; 1 on a failure.
 # A self-test that leaves anything in its TMPDIR fails: run once per mutant, a
-# leaked folder becomes thousands.
+# leaked folder becomes thousands. One stopped at its limit is named as that,
+# since what it printed before the stop is never whole TAP.
 verdict_of() {  # <file> <work>
   local f=$1 work=$2 name=${1##*/} st wrong missed cases skipped left
   st=$(cat "$work/${f//\//_}.st")
@@ -158,7 +160,9 @@ verdict_of() {  # <file> <work>
   skipped=$(grep -cE '^ok [0-9]+ - .* # SKIP ' "$work/$name.tap")
   [ "$skipped" -eq 0 ] || cases="$cases, skipped: $skipped"
   left=$(ls -A "$work/$name.tmp" 2>&1 | head -3 | paste -sd' ')
-  if [ -n "$wrong" ]; then
+  if [ "$st" -eq 124 ]; then
+    echo "  FAIL $f --self-test overran its ${SELF_TEST_SECONDS}s limit and was stopped"
+  elif [ -n "$wrong" ]; then
     echo "  FAIL $f --self-test does not print TAP: $wrong"
   elif [ -n "$left" ]; then
     echo "  FAIL $f --self-test left its temp folder holding: $left"
@@ -376,6 +380,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${1:-}" = "--self-test" ]; then
     "a_slow.sh bg.sh gloom.sh good.sh leak.sh liar.sh pipe.sh red.sh selftest.sh skip.sh snake.sh tidy.sh untap.sh plain.py"
   tap_is "a passing self-test's stderr is not shown" "$(grep -c noise <<<"$out")" 0
   tap_is "a sweep with any failure fails" "$st" 1
+  mkdir "$fx/late"; printf '#!/usr/bin/env bash\n# --self-test\necho "ok 1 - x"; sleep 30\n' > "$fx/late/late.sh"
+  tap_is "a self-test stopped at its limit is named as overrun, not as bad TAP" \
+    "$(SELF_TEST_SECONDS=1 sweep late | head -1)" "  FAIL late/late.sh --self-test overran its 1s limit and was stopped"
   cp s/good.sh s/snake.sh green/
   sweep green >/dev/null; tap_is "a sweep of passing self-tests passes" "$?" 0
   mkdir slow

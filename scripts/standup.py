@@ -20,7 +20,9 @@ UTC, and so does everything this prints.
 
 ``post`` and ``edit`` send through ``slack_post.py``, which renders the
 Markdown as Slack rich text, reads the message back and prints its
-permalink. ``post`` then names the session ``standup <posted time>``
+permalink, and exit as it does: its 3 is an update sent but not as written,
+fixed with ``edit``, never posted again. ``post`` then names the session
+``standup <posted time>``
 through ``session_rename.sh``, so ``claude --resume`` lists the run by the
 update it posted. ``--dry-run`` prints the payload, posts nothing and
 names nothing.
@@ -329,7 +331,8 @@ FAKES = {
                      '[ "$1" = post ] && f=$3 || f=$4\n'
                      '[ -s "$f" ] || exit 1\n'
                      '[ "$1" = post ] && echo https://x/archives/D1/p1791480100356959'
-                     ' || echo "edited $3"\n',
+                     ' || echo "edited $3"\n'
+                     '[ -z "$FAKE_FLAWED" ] || exit 3\n',
     'session_rename.sh': '[ -n "$FAKE_FAIL" ] && exit 3\necho "titled $1"\n',
 }
 
@@ -388,6 +391,13 @@ def self_test_calls(t, root):
     check('a post prints the permalink and names the session',
           ('https://x/archives/D1/p1791480100356959\ntitled standup 2026-10-08 17:21 UTC\n', '', 0),
           captured(post, note, False))
+    os.environ['FAKE_FLAWED'] = '1'
+    try:
+        check('a post sent but not as written still names the session, and exits 3',
+              ('https://x/archives/D1/p1791480100356959\ntitled standup 2026-10-08 17:21 UTC\n', '', 3),
+              captured(post, note, False))
+    finally:
+        del os.environ['FAKE_FLAWED']
     check('an edit prints what the writer said', ('edited 1.2\n', '', 0), captured(edit, note, '1.2', False))
     check('post FILE runs the post', (0, 'https://x/archives/D1/p1791480100356959\ntitled standup 2026-10-08 17:21 UTC\n'),
           run_main('post', str(note)))

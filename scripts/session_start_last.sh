@@ -14,7 +14,9 @@
 #                      open and committed
 #   git_sweep.last     the daily git sweep's verdict on every branch, stash and
 #                      worktree, and its exit status; a record with no `run
-#                      finished` line is a run that was killed
+#                      finished` line is a run that was killed. While a sweep
+#                      holds session_end_sweep.sh's lock it is still writing
+#                      the record, which then waits for the next session start
 # and then moves each to ~/.claude/state/last/<project>/, so each is shown once.
 # Their writers add to an unread report rather than replace it.
 #
@@ -44,18 +46,34 @@ REPORTS=(memory_check.last session_end.last git_sweep.last)
 STATE="${SESSION_START_LAST_STATE:-$HOME/.claude/state/last}"
 GLOBAL="${SESSION_START_LAST_GLOBAL:-$HOME/.claude/memory_check.last}"
 STRAYS="${SESSION_START_LAST_STRAYS:-$HOME/.claude/stray_sweep.last}"
+# The lock session_end_sweep.sh holds for a sweep's whole run, named by its own variable.
+SWEEP_LOCK="${SESSION_END_SWEEP_STATE:-$HOME/.claude/state}/git_sweep.lock"
 HEADING="What ran while nobody was here. Tell the user what each report says before other work."
 
 show() { printf '== %s%s ==\n%s\n\n' "$1" "$2" "$(<"$1")"; }  # <file> <note>
 
 # project_reports <claude-dir> — show each report there, then move it aside.
+# A sweep writes git_sweep.last for as long as it runs, so that one waits while
+# a sweep holds the lock.
 project_reports() {
   local dir=$1 aside="$STATE/${1//\//_}" name
   for name in "${REPORTS[@]}"; do
     [[ -s "$dir/$name" ]] || continue
+    if [[ "$name" == git_sweep.last ]] && ! sweep_idle; then
+      printf '== %s ==\na git sweep is writing it now; it is shown at the next session start\n\n' "$dir/$name"
+      continue
+    fi
     show "$dir/$name" ""
     mkdir -p "$aside" && mv -f -- "$dir/$name" "$aside/$name"
   done
+}
+
+# sweep_idle — true when no sweep runs, holding the sweep's lock on fd 8 until
+# the hook exits, so none starts writing while the report is shown and moved. A
+# lock that cannot be opened means no sweep ever ran here.
+sweep_idle() {
+  { exec 8>"$SWEEP_LOCK"; } 2>/dev/null || return 0
+  flock -n 8
 }
 
 # reports — every report for the project at $PWD, then the two of current state.
@@ -95,7 +113,7 @@ self_test() {
   printf 'skipped store y\n' > "$fx/global"
   fixed() {  # [<env>…] — the hook, reading only the fixture's reports; the payload is stdin
     env SESSION_START_LAST_STATE="$fx/state" SESSION_START_LAST_GLOBAL="$fx/global" \
-      SESSION_START_LAST_STRAYS="$fx/strays" "$@" "$self"
+      SESSION_START_LAST_STRAYS="$fx/strays" SESSION_END_SWEEP_STATE="$fx/sweep" "$@" "$self"
   }
   hook() {  # <cwd> [<env>…] — the hook, as the harness invokes it
     local cwd=$1; shift
@@ -124,6 +142,16 @@ self_test() {
   tap_is "a folder in no project, or a cwd that is gone, prints nothing and exits 0" \
     "$(hook /; echo "rc=$?")$(hook "$fx/gone"; echo "rc=$?")" "rc=0rc=0"
   tap_is "a payload that is not JSON exits 0" "$(printf 'nope' | fixed; echo "rc=$?")" "rc=0"
+
+  # A sweep holds its lock for its whole run, writing the report as it goes.
+  printf 'git_sweep 2026: p run started\n' > "$fx/p/.claude/git_sweep.last"
+  mkdir -p "$fx/sweep"
+  out=$(flock "$fx/sweep/git_sweep.lock" env fx="$fx" self="$self" bash -c "$(declare -f hook fixed); hook \"\$fx/p\"")
+  tap_is "a report a running sweep is writing stays where it is, and says it waits" \
+    "$(grep -c 'a git sweep is writing it now' <<<"$out") $(grep -c 'run started' <<<"$out") $([[ -s "$fx/p/.claude/git_sweep.last" ]] && echo kept)" \
+    "1 0 kept"
+  tap_is "once the sweep ends it is shown and moved" \
+    "$(hook "$fx/p" | grep -c 'run started') $([[ -e "$fx/p/.claude/git_sweep.last" ]] && echo kept || echo moved)" "1 moved"
   tap_is "--help prints the header" "$("$self" --help | head -1)" \
     "session_start_last.sh — SessionStart hook: show what ran while nobody was here."
 }

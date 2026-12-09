@@ -22,7 +22,9 @@
 # Prints on stdout "comment: <url>" and "reply: <permalink>".
 #
 # Exit: 0 both posted; 1 refused, or a writer failed (stderr names the step, and
-# gives the comment's link when only the reply failed); 2 usage error.
+# gives the comment's link when only the reply failed); 2 usage error; 3 both
+# posted, the reply not as written (slack_post.py's 3), so stdout names both
+# and the reply is fixed with --edit-reply, never sent again.
 
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
@@ -121,16 +123,27 @@ the_comment() {
 }
 
 main() {  # <args…>
-  local url tmp permalink
+  local url tmp permalink st=0
   parse "$@" || return
   check_files || return
   tmp=$(mktemp -d) || return 1
   trap 'rm -rf "$tmp"' RETURN
   url=$(the_comment) || return
   linked_reply "$url" "$tmp/reply.md" || return 1
-  permalink=$(post_reply "$tmp/reply.md") \
-    || { echo "thread_answer: the comment is posted at $url; the reply was not" >&2; return 1; }
+  permalink=$(post_reply "$tmp/reply.md") || st=$?
+  reply_status "$st" "$url" || return 1
   printf 'comment: %s\nreply: %s\n' "$url" "$permalink"
+  return "$st"
+}
+
+# reply_status — 0 for a reply sent; 1, saying the comment alone is posted, for
+# one that was not. slack_post.py's 3 is sent, not as written: fixed in place.
+reply_status() {  # <slack_post status> <comment url>
+  case "$1" in
+    0) ;;
+    3) echo "thread_answer: the reply is sent, but not as written; fix it with --edit-reply, never send it again" >&2 ;;
+    *) echo "thread_answer: the comment is posted at $2; the reply was not" >&2; return 1 ;;
+  esac
 }
 
 if [[ "${1:-}" == --self-test ]]; then
@@ -201,6 +214,13 @@ reply: https://slack/p1"
   stub jira-comment.sh 0 "$jira_json"; slack_stub 1
   tap_like "a failed reply says the comment is posted, with its link" "$(go)" "1 *slack_post.py post*"
   tap_like "and names the comment" "$(cat "$sfx/err")" "*the comment is posted at https://x.atlassian.net/browse/XYZ-9?focusedCommentId=77; the reply was not*"
+  tap_is "and prints no reply on stdout" "$(cat "$sfx/out")" ""
+  slack_stub 3
+  tap_like "a reply sent but not as written exits 3, never 1" "$(go)" "3 *slack_post.py post*"
+  tap_is "and names both, the reply as sent" "$(cat "$sfx/out")" \
+    "comment: https://x.atlassian.net/browse/XYZ-9?focusedCommentId=77
+reply: https://slack/p1"
+  tap_like "and says to fix it in place" "$(cat "$sfx/err")" "*the reply is sent, but not as written*--edit-reply*"
   slack_stub 0
 
   tap_is "a scratch folder that cannot be made stops before the comment is posted" \

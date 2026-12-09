@@ -10,7 +10,9 @@ Write a session-history entry for the current project with the single writer. Fr
 journal.sh -t "<TICKET> <topic>" -b "<outcome bullet>" [-b …] \
   [--via /skill] [-n "<title> — <detail>" …] \
   [--placed "<id>: <placement> — <reason>" …] \
+  [-p "<claim> — refuted if <result>" …] \
+  [--outcome "<id>: held|refuted — <what was observed>" …] \
   [-c "<TICKET>: <commit summary>" | --sha <sha> …]
 ```
 
-Show the user the resulting header line and the `committed →` line, or the warning that says the commit was refused, and each note the writer opened, as it printed it.
+Show the user the resulting header line and the `committed →` line, or the warning that says the commit was refused, and each note or prediction the writer opened, as it printed it.

@@ -17,7 +17,11 @@
 #   input      Input needed from <--from>: <--question>
 #
 # The status moves before the comment posts, so a comment never claims a status
-# the ticket does not have; a refused move posts nothing. Each status is a
+# the ticket does not have; a refused move posts nothing. A session that has
+# loaded neither the draft nor the normative skill, which jira-comment.sh
+# requires, is refused by draft_gate.py before anything changes. A ticket
+# already in the status is left there (jira-transition.sh), so a retry after a
+# failed comment moves nothing twice. Each status is a
 # project value naming a status of its Jira workflow: jira_status_in_progress
 # and jira_status_blocked (project_file.sh --value). A moment whose value the
 # project lacks stops, exit 1, naming it, a dry run included.
@@ -117,6 +121,9 @@ self_test_runs() {
   # shellcheck disable=SC2016  # the fake expands its own $* and $(cat)
   printf '#!/usr/bin/env bash\necho "jira-comment.sh $* $(cat)" >> %q\necho %q\n' "$log" '{"id":"77"}' \
     > "$fx/p/.claude/scripts/jira-comment.sh"
+  # The gate passes unless JP_UNDRAFTED is set, and logs the skills it was asked for.
+  printf '#!/usr/bin/env bash\n[[ -z "${JP_UNDRAFTED:-}" ]] || { echo "draft_gate.py $*" >> %q; exit 1; }\n' "$log" \
+    > "$fx/p/.claude/scripts/draft_gate.py"
   chmod +x "$fx/p/.claude/scripts/"*
   tap_project "$fx/bare"; cp -r "$fx/p/.claude/scripts" "$fx/bare/.claude/"
   echo Doing > "$fx/p/.claude/jira_status_in_progress"
@@ -134,6 +141,13 @@ self_test_runs() {
   : > "$log"
   tap_is "a refused assign moves nothing, exit 1" "$(run p refuse started; echo "exit $?"; cat "$log")" \
     "$(printf '%s\n' 'exit 1' 'jira-assign.sh --if-unassigned refuse me')"
+  : > "$log"
+  tap_is "a session that loaded neither draft nor normative changes nothing, exit 1" \
+    "$(JP_UNDRAFTED=1 run p XYZ-1 started; echo "exit $?"; cat "$log")" \
+    "$(printf '%s\n' 'exit 1' 'draft_gate.py check draft normative')"
+  : > "$log"
+  tap_is "and its dry run is never refused" "$(JP_UNDRAFTED=1 run p --dry-run XYZ-1 input --from a --question q >/dev/null; echo "exit $?"; cat "$log")" \
+    "exit 0"
   : > "$log"
   tap_is "a dry run says what it would do and calls nothing" \
     "$(run p --dry-run XYZ-1 blocked --by b --owner o --until 2026-01-02; cat "$log")" \
@@ -220,6 +234,9 @@ fi
 ASSIGN=$("$PF" --script jira-assign.sh) || exit 1
 TRANSITION=$("$PF" --script jira-transition.sh) || exit 1
 COMMENT=$("$PF" --script jira-comment.sh) || exit 1
+# jira-comment.sh's own gate, asked before the first write, so a comment it
+# would refuse leaves the ticket unassigned and unmoved.
+"$("$PF" --script draft_gate.py)" check draft normative || exit 1
 if assigns "$MOMENT"; then
   "$ASSIGN" --if-unassigned "$KEY" me >&2 || exit 1
 fi

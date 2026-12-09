@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """change_gate_scripts.py — change_gate.py's mutation for a self-tested script, a test command, and Python's per-test coverage.
 
-Imported, never run; ``python3 change_gate_scripts.py --self-test`` runs change_gate's whole
-suite: the parts are one tool, and the cases that pin one part sit beside another.
+Imported, never run; ``python3 change_gate_scripts.py --self-test`` runs the cases that pin this part,
+and change_gate.py --self-test runs those that pin its dispatch.
 """
 
 import concurrent.futures
@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tap import Tap  # noqa: E402
-from change_gate_base import Change, EQUIVALENT, Verdict, default_base, git, runner, self_test_env, self_test_files, self_test_repo, self_test_run, test_region  # noqa: E402
+from change_gate_base import Change, EQUIVALENT, Verdict, runner, self_test_env, self_test_files, self_test_repo, self_test_run, test_region  # noqa: E402
 from change_gate_mutator import Mutant, copy_listed, copy_tree, mutants_of, mutation_verdict, passes, survivors, timed  # noqa: E402
 
 
@@ -157,6 +157,25 @@ def reused(repo: Path, work: Path, files: list[Change], pytest: list[str], db: P
     return covered, took, tail
 
 
+def unrecorded(db: Path, repo: Path, files: list[Change]) -> list[str]:
+    """The files a mutant will run on that the coverage file never recorded: a run that did not
+    measure a file says nothing about which tests run it, so its lines are unknown, not untested."""
+    with sqlite3.connect(db) as conn:
+        known = {path for (path,) in conn.execute("select path from file")}
+    mutated = sorted({path for path, _ in mutated_lines(repo, files)})
+    return [path for path in mutated if not {str(repo / path), path} & known]
+
+
+def per_test(repo: Path, work: Path, files: list[Change], pytest: list[str], coverage: str | None) -> tuple[Covered, float | None, list[str]]:
+    """The given coverage file when it recorded every file a mutant runs on, else a run of its own."""
+    missing = unrecorded(Path(coverage), repo, files) if coverage else []
+    if missing:
+        print(f"   python: {coverage} never recorded {', '.join(missing)}; measuring per-test coverage instead")
+    if coverage and not missing:
+        return reused(repo, work, files, pytest, Path(coverage))
+    return measured(work, files, pytest)
+
+
 def mutated_lines(work: Path, files: list[Change]) -> list[tuple[str, int]]:
     """The lines a mutant will run on: changed, mutable, and not marked equivalent."""
     found = (m for c in files for m in mutants_of(work, c, "python"))
@@ -179,7 +198,7 @@ def mutate_python(repo: Path, files: list[Change], command: list[str], coverage:
     with tempfile.TemporaryDirectory() as tmp:
         work = copy_tree(repo, Path(tmp) / "w")
         pytest = ["env", f"PYTHONPATH={import_path(work, [c.path for c in files])}", *launcher]
-        covered, took, tail = reused(repo, work, files, pytest, Path(coverage)) if coverage else measured(work, files, pytest)
+        covered, took, tail = per_test(repo, work, files, pytest, coverage)
         if took is None:
             return verdict.fail(f"python: `{shlex.join(launcher)}` fails before any mutation", *tail)
 
@@ -241,12 +260,6 @@ self_test() {
 
 
 def self_test_side_by_side(t: Tap) -> None:
-    from change_gate import parse
-    t.check(parse([]).jobs == (os.cpu_count() or 1) and parse(["--jobs", "3"]).jobs == 3,
-            "mutants run one per core unless --jobs says how many")
-    for bad in ("0", "x", "-1"):
-        status, out = self_test_run(Path("."), "--jobs", bad)
-        t.check(status == 2 and "--jobs takes a whole number above 0" in out, f"--jobs {bad} is a usage error", out)
     with tempfile.TemporaryDirectory() as tmp:
         repo = self_test_repo(Path(tmp))
         self_test_parallel(t, repo)
@@ -287,17 +300,6 @@ def self_test_scripts(t: Tap) -> None:
         (repo / "s.sh").write_text("#!/usr/bin/env bash\n# offers --self-test and prints nothing\n")
         status, out = self_test_run(repo, "--check", "mutation")
         t.check(status == 1 and "its --self-test fails before any mutation" in out, "a self-test that prints no plan unmutated fails the gate", out)
-        status, out = self_test_run(Path(tmp))
-        t.check(status == 2 and "not a git repository" in out, "a folder outside git is a usage error, with git's reason", out)
-        status, out = self_test_run(repo, "--nope")
-        t.check(status == 2 and "unknown argument --nope; see --help" in out, "an unknown argument is a usage error naming it", out)
-        clone = Path(tmp) / "clone"
-        subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
-        head = git(repo, "rev-parse", "HEAD").strip()
-        git(clone, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "ahead")
-        status, out = self_test_run(clone, "--check", "complexity")
-        t.check(default_base(clone).startswith("refs/remotes/origin/") and default_base(repo) == "HEAD" and f"base {head}," in out,
-                "the base is the merge-base with origin's default branch, or HEAD with no origin", out)
 
 
 def self_test_python(t: Tap) -> None:
@@ -359,6 +361,19 @@ def self_test_python_src(t: Tap, tmp: Path) -> None:
             "a line run only at import is tested by the whole suite, not counted as untested", out)
 
 
+def self_test_commands(t: Tap) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = self_test_repo(Path(tmp))
+        self_test_files(repo, {"m.rb": "def f(a) = a > 1\n"})
+        status, out = self_test_run(repo, "--check", "mutation", "--test", "ruby=grep -q 'a > 1' m.rb")
+        t.check(status == 0 and "ruby: 2 mutants, 2 killed" in out, "a --test ruby command runs for every mutant", out)
+        status, out = self_test_run(repo, "--check", "mutation", "--test", "ruby=true")
+        t.check(status == 1 and "ruby: 2 of 2 mutants lived" in out,
+                "a test command is judged by its exit status alone, so one that always passes kills nothing", out)
+        status, out = self_test_run(repo, "--check", "mutation", "--test", "ruby=sh -c 'echo broke; exit 1'")
+        t.check(status == 1 and "fails before any mutation\n        broke" in out, "a test command that fails unmutated fails the gate, saying why", out)
+
+
 def self_test_reuse(t: Tap) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         repo = self_test_repo(Path(tmp))
@@ -379,6 +394,13 @@ def self_test_reuse(t: Tap) -> None:
         status, out = self_test_run(repo, "--check", "mutation", "--test", "python=python3 -m pytest tests", "--coverage", str(branch))
         t.check(status == 0 and "python: 3 mutants, 3 killed" in out,
                 "a reused --cov-branch coverage file, which records arcs, names the tests behind each line", out)
+        (repo / "other").mkdir()
+        narrow = Path(tmp) / "narrow.coverage"
+        subprocess.run(["env", f"COVERAGE_FILE={narrow}", "python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests",
+                        "--cov=other", "--cov-context=test", "--cov-report="], cwd=repo, capture_output=True, check=False)
+        status, out = self_test_run(repo, "--check", "mutation", "--test", "python=python3 -m pytest tests", "--coverage", str(narrow))
+        t.check(status == 0 and "python: 3 mutants, 3 killed" in out,
+                "a changed file the reused coverage file never recorded is measured again, not counted as untested", out)
         self_test_files(repo, {"calc.py": CALC, "tests/test_calc.py": WEAK_TEST, "tests/test_broken.py": "def test_broken():\n    assert False\n"})
         status, out = self_test_run(repo, "--check", "mutation", "--test", "python=python3 -m pytest tests", "--coverage", str(db))
         t.check(status == 1 and "calc.py:4: return a > b  →  return a >= b" in out,
@@ -389,9 +411,13 @@ def self_test_reuse(t: Tap) -> None:
                 "with a reused coverage file, covering tests that fail unmutated still fail the gate", out)
 
 def self_test() -> int:
-    from change_gate import self_test as whole
-
-    return whole()
+    t = Tap()
+    self_test_python(t)
+    self_test_reuse(t)
+    self_test_commands(t)
+    self_test_scripts(t)
+    self_test_side_by_side(t)
+    return t.end()
 
 
 if __name__ == "__main__":

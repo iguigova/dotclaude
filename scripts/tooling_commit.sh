@@ -15,7 +15,10 @@
 # published, so a commit there is a backup point and needs no approval. A repo
 # with a remote is refused: a commit there reaches a team, and stays the user's.
 # The user lifts that for one clone with `git config tooling.commit true`. The
-# commit stays local, since this script never pushes.
+# commit stays local unless the user also sets `git config tooling.push true`
+# on that clone, which publishes it: each commit is then pushed to the
+# branch's upstream. A push that fails is a warning on stderr; the commit
+# stands, and the next commit's push carries it.
 #
 # One call is one commit, so every path must be in the same repo. Paths are
 # resolved through symlinks first, so a path reached through a link is committed
@@ -266,6 +269,15 @@ warn_export() {  # TOP — print what the dotclaude export would refuse at HEAD
   fi
 }
 
+# push_opted TOP — publish HEAD when the clone opted in; a failed push warns,
+# since the commit already stands.
+push_opted() {
+  if [[ "$(git -C "$1" config --bool tooling.push)" == true ]]; then
+    git -C "$1" push --quiet >&2 \
+      || warn "warning: committed, but the push from $1 failed; the commit is local until a push succeeds"
+  fi
+}
+
 commit() {  # TOP MESSAGE REL…
   local top="$1" msg="$2"; shift 2
   # A path git mv or git rm took out of the index matches nothing for
@@ -339,6 +351,7 @@ main() {
   [[ -n "$patch" || "$(fingerprint "$top" "${rel[@]}")" == "$before" ]] \
     || die "a named path changed while the gate ran, so the gate did not pass what would be committed; nothing committed"
   if [[ -n "$patch" ]]; then commit_patch "$top" "$msg" "$patch"; else commit "$top" "$msg" "${rel[@]}"; fi
+  push_opted "$top"
   if gated "${rel[@]}"; then warn_export "$top"; fi
 }
 
@@ -462,7 +475,16 @@ e.txt"
   git -C "$rm_" config tooling.commit true
   out=$(tc -m "chore: z" -- "$rm_/z.txt")
   tap_is "a repo with a remote commits once the clone opts in" "$out" "$(head_of "$rm_")"
-  tap_is "and the commit is never pushed" "$(git -C "$tmp/origin.git" for-each-ref)" ""
+  tap_is "and the commit is not pushed" "$(git -C "$tmp/origin.git" for-each-ref)" ""
+  git -C "$rm_" push -q -u origin HEAD 2>/dev/null; git -C "$rm_" config tooling.push true
+  echo w > "$rm_/w.txt"
+  out=$(tc -m "chore: w" -- "$rm_/w.txt")
+  tap_is "a clone opted into pushing pushes the commit to its upstream" \
+    "$(git -C "$tmp/origin.git" rev-parse --short HEAD)" "$out"
+  git -C "$rm_" remote set-url origin "$tmp/gone.git"; echo v > "$rm_/v.txt"
+  out=$("$SELF" -m "chore: v" -- "$rm_/v.txt" 2>&1)
+  tap_is "a failed push warns and the commit stands" \
+    "$(grep -c 'push from' <<<"$out"):$(git -C "$rm_" log -1 --format=%s)" "1:chore: v"
 
   local d="$tmp/dotsrc"
   mkrepo "$d" scripts/selftest.sh; echo "secret-co" > "$d/dotclaude_denylist.txt"

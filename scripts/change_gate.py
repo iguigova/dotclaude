@@ -42,7 +42,9 @@ Mutation runs per kind of file:
                       wrote, such as CI's own: the gate reads it instead of
                       running the suite again, and reruns only the tests
                       covering the changed lines, once, unmutated, to check
-                      the copy and time the mutants. A change with no mutant
+                      the copy and time the mutants. When it never recorded
+                      a file a mutant runs on, the gate measures coverage
+                      itself, as without --coverage. A change with no mutant
                       to run passes without a test run. The src/ above each
                       changed file, the copy's src/ and its root lead
                       PYTHONPATH, ahead of an editable install.
@@ -120,11 +122,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tap import Tap  # noqa: E402
 from group_run import stopping_on_signal  # noqa: E402
-from change_gate_base import Change, FIXTURE_SH, TEST_FILE, Verdict, changes, default_base, git, is_self_tested, self_test_env, self_test_files, self_test_moves, self_test_repo, self_test_run  # noqa: E402
-from change_gate_complexity import check_complexity, over_limit, self_test_shell_ccn  # noqa: E402
-from change_gate_mutator import mutants_of, self_test_copies, self_test_edges, self_test_stamps, self_test_masks, self_test_mutants  # noqa: E402
-from change_gate_scripts import mutate_python, mutate_self_tested, mutate_with_command, self_test_python, self_test_reuse, self_test_scripts, self_test_side_by_side  # noqa: E402
-from change_gate_tools import dart_lived, gremlins_lived, mutate_dart, mutate_go, mutate_js, mutate_rust, self_test_tools, stryker_lived  # noqa: E402
+from change_gate_base import Change, FIXTURE_SH, TEST_FILE, Verdict, changes, default_base, git, is_self_tested, self_test_env, self_test_files, self_test_repo, self_test_run  # noqa: E402
+from change_gate_complexity import check_complexity, over_limit  # noqa: E402
+from change_gate_mutator import mutants_of  # noqa: E402
+from change_gate_scripts import mutate_python, mutate_self_tested, mutate_with_command  # noqa: E402
+from change_gate_tools import dart_lived, gremlins_lived, mutate_dart, mutate_go, mutate_js, mutate_rust, stryker_lived  # noqa: E402
 
 
 # ---------------------------------------------------------------- dispatch
@@ -299,19 +301,6 @@ def self_test_reports(t: Tap) -> None:
     t.check(refused == [], "a test command for an untested language, an empty one, and a bare -- are refused", str(refused))
 
 
-def self_test_commands(t: Tap) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        repo = self_test_repo(Path(tmp))
-        self_test_files(repo, {"m.rb": "def f(a) = a > 1\n"})
-        status, out = self_test_run(repo, "--check", "mutation", "--test", "ruby=grep -q 'a > 1' m.rb")
-        t.check(status == 0 and "ruby: 2 mutants, 2 killed" in out, "a --test ruby command runs for every mutant", out)
-        status, out = self_test_run(repo, "--check", "mutation", "--test", "ruby=true")
-        t.check(status == 1 and "ruby: 2 of 2 mutants lived" in out,
-                "a test command is judged by its exit status alone, so one that always passes kills nothing", out)
-        status, out = self_test_run(repo, "--check", "mutation", "--test", "ruby=sh -c 'echo broke; exit 1'")
-        t.check(status == 1 and "fails before any mutation\n        broke" in out, "a test command that fails unmutated fails the gate, saying why", out)
-
-
 def self_test_gate(t: Tap) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         repo = self_test_repo(Path(tmp))
@@ -358,24 +347,40 @@ def self_test_refusals(t: Tap) -> None:
         t.check(status == 1 and "npx is not installed" in out, "a missing tool fails the gate, naming the fix", out)
 
 
+def self_test_options(t: Tap) -> None:
+    t.check(parse([]).jobs == (os.cpu_count() or 1) and parse(["--jobs", "3"]).jobs == 3 and parse(["--jobs", "1"]).jobs == 1,
+            "mutants run one per core unless --jobs says how many")
+    for bad in ("0", "x", "-1"):
+        status, out = self_test_run(Path("."), "--jobs", bad)
+        t.check(status == 2 and "--jobs takes a whole number above 0" in out, f"--jobs {bad} is a usage error", out)
+    with tempfile.TemporaryDirectory() as tmp:
+        status, out = self_test_run(Path(tmp))
+        t.check(status == 2 and "not a git repository" in out, "a folder outside git is a usage error, with git's reason", out)
+        status, out = self_test_run(self_test_repo(Path(tmp)), "--nope")
+        t.check(status == 2 and "unknown argument --nope; see --help" in out, "an unknown argument is a usage error naming it", out)
+
+
+def self_test_dispatch(t: Tap) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        for body, want in (('{"scripts": {"test": "t"}}', ["npm", "test"]), ('{"scripts": {"build": "b"}}', []),
+                           ('{"scripts": ["test"]}', []), ("{", [])):
+            (repo / "package.json").write_text(body)
+            t.check(npm_test(repo) == want, f"package.json {body} runs {want or 'no command'}")
+        files = [Change("a.py", frozenset({1})), Change("test_a.py", frozenset({1})), Change("notes.txt", frozenset({1}))]
+        for c in files:
+            (repo / c.path).write_text("x = 1\n")
+        t.check(partition(repo, files) == ([], {"python": [files[0]]}), "test files and files in no language are not mutated",
+                str(partition(repo, files)))
+
+
 def self_test() -> int:
     t = Tap()
-    self_test_mutants(t)
-    self_test_masks(t)
-    self_test_edges(t)
-    self_test_copies(t)
-    self_test_stamps(t)
-    self_test_moves(t)
     self_test_reports(t)
     self_test_gate(t)
     self_test_refusals(t)
-    self_test_tools(t)
-    self_test_python(t)
-    self_test_commands(t)
-    self_test_reuse(t)
-    self_test_scripts(t)
-    self_test_side_by_side(t)
-    self_test_shell_ccn(t)
+    self_test_options(t)
+    self_test_dispatch(t)
     return t.end()
 
 if __name__ == "__main__":

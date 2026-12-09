@@ -27,6 +27,8 @@
 #                                    #   id, opened (UTC), ticket, here, status, text
 #   journal_queue.sh --show [...]    # either listing as the table a person reads
 #                                    #   (journal_lib.sh's journal_note_lines)
+#   journal_queue.sh --predictions [...]  # every listing above, of the predictions
+#                                    #   `journal.sh -p` opened instead of the notes
 #   journal_queue.sh --self-test     # checks the listing against a fixed history
 #   journal_queue.sh --help          # this header
 #
@@ -46,6 +48,11 @@
 # irrelevant. The age is whole days since the opened time, as `<n>d`. The ticket
 # is the first ticket key on the entry's header, or `-` when it has none: the
 # context the note was captured in, never a ticket that tracks it.
+#
+# A prediction is not a note: it is closed by its outcome, `held` or `refuted`,
+# never placed, so `--predictions` reads it under the markers journal_lib.sh names
+# for it, with every other flag unchanged, and no listing without the flag shows
+# one.
 #
 # A session's notes are those opened or closed in an entry whose `**Session:**`
 # line names it (journal.sh writes that line). `here` says which — opened,
@@ -84,7 +91,7 @@ SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # in `eo`/`ec` until the entry ends, and are credited to SESSION only if it
 # matched. With SESSION set the rows are that session's notes, open or not.
 list_items() {  # IDS_ONLY HIST NOW [SESSION] [OPENED_BY] [TICKET] [TOPIC] [CLOSED]
-  local rows open_m="$JOURNAL_OPEN_MARK [" done_m="$JOURNAL_CLOSE_MARK ["
+  local rows open_m="$OPEN_MARK [" done_m="$CLOSE_MARK ["
 
   rows=$(TZ=UTC awk -v ticket_re="$JOURNAL_TICKET_RE" -v header_re="$JOURNAL_HEADER_RE" \
                  -v now="$3" -v want="${4:-}" -v ob="${5:-}" -v tk_want="${6:-}" -v tp_want="${7:-}" -v cl="${8:-0}" \
@@ -280,6 +287,28 @@ self_test() {
   tap_is "--show with --ids is refused" "$(JOURNAL_HIST="$h" "$0" --show --ids >/dev/null 2>&1 && echo ok || echo fail)" \
     fail
 
+  # Predictions share the reader and never the queue: each listing sees only its
+  # own markers, checked both ways.
+  local p
+  p=$(mktemp)
+  printf '%s' "$FIXTURE" > "$p"
+  printf '\n## 2026-01-03 03:00 — chore: predicts\n- b\n**Prediction:** [pppp] it holds — refuted if it fails\n**Prediction:** [qqqq] second — refuted if not\n**Session:** s4\n' >> "$p"
+  printf '\n## 2026-01-03 04:00 — chore: checks\n- b\n**Outcome:** [pppp] refuted — it failed\n**Session:** s4\n' >> "$p"
+  tap_is "--predictions lists the open predictions" \
+    "$(JOURNAL_HIST="$p" "$0" --predictions | cut -f1,5)" $'qqqq\tsecond — refuted if not'
+  tap_is "--predictions --ids lists the open prediction ids, for the writer's check" \
+    "$(JOURNAL_HIST="$p" "$0" --predictions --ids)" qqqq
+  tap_is "the note listing does not list a prediction" \
+    "$(JOURNAL_HIST="$p" "$0" --ids | grep -E '^(pppp|qqqq)$' || true)" ""
+  tap_is "a session's predictions list with their outcome as written" \
+    "$(JOURNAL_HIST="$p" "$0" --predictions --session s4 | cut -f1,4,5)" \
+    $'pppp\topened, closed\trefuted — it failed\nqqqq\topened\topen'
+  tap_is "--show labels the column as predictions" \
+    "$(JOURNAL_HIST="$p" "$0" --predictions --session s4 --show | head -1)" \
+    '| id   | prediction | status | resolution | ticket |'
+  tap_is "a note session lists no predictions" "$(JOURNAL_HIST="$p" "$0" --session s4)" ""
+  rm -f "$p"
+
   # A heading this reader cannot parse is refused rather than listed: its rows
   # would carry no opened time, and an empty time sorts first: the row would head
   # every oldest-first slice.
@@ -298,10 +327,13 @@ self_test() {
 # ---------------------------------------------------------------- main
 
 SESSION="" ; OPENED_BY="" ; TICKET="" ; TOPIC="" ; IDS_ONLY=0 ; SHOW=0 ; CLOSED=0
+OPEN_MARK="$JOURNAL_OPEN_MARK" ; CLOSE_MARK="$JOURNAL_CLOSE_MARK" ; LABEL=note
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --self-test) self_test; tap_end ;;
     --help)    sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \?//' ; exit 0 ;;
+    --predictions) OPEN_MARK="$JOURNAL_PREDICT_MARK" ; CLOSE_MARK="$JOURNAL_OUTCOME_MARK"
+                   LABEL=prediction ; shift ;;
     --ids)     IDS_ONLY=1 ; shift ;;
     --show)    SHOW=1 ; shift ;;
     --closed)  CLOSED=1 ; shift ;;
@@ -329,4 +361,4 @@ HIST=$(journal_hist journal_queue.sh) || exit 1
 journal_check_headings journal_queue.sh "$HIST" || exit 1
 rows=$(list_items "$IDS_ONLY" "$HIST" "$(date -u +%s)" "$SESSION" "$OPENED_BY" "$TICKET" "$TOPIC" "$CLOSED")
 [[ -n "$rows" ]] || exit 0
-if [[ "$SHOW" -eq 1 ]]; then journal_note_lines <<<"$rows"; else printf '%s\n' "$rows"; fi
+if [[ "$SHOW" -eq 1 ]]; then journal_note_lines "$LABEL" <<<"$rows"; else printf '%s\n' "$rows"; fi

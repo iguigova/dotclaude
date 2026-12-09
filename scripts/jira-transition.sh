@@ -21,8 +21,10 @@
 #   jira-transition.sh ABC-90905 in progress
 #   jira-transition.sh --list ABC-90905
 #
-# Prints "<KEY>: <from> -> <to>". --dry-run prints the request instead and
-# changes nothing. Exit 0 on HTTP 204; 2 on a usage error, or a status no
+# Prints "<KEY>: <from> -> <to>". An issue already in the status asked for,
+# ignoring case, is left there: it prints "<KEY>: already in <status>" and
+# exits 0, so a retry after a move landed succeeds. --dry-run prints the
+# request instead and changes nothing. Exit 0 on HTTP 204; 2 on a usage error, or a status no
 # single transition leads to (the ones on offer are named); 1 otherwise, with
 # the HTTP status and response on stderr. Fields a transition screen requires
 # are not set: Jira's refusal is printed as it states them.
@@ -73,6 +75,9 @@ STUB
   tap_is "a transition name shared with no status is matched" \
     "$(jt --dry-run ABC-1 'not doing' | sed 1d | jq -r .transition.id)" 41
   tap_run "a dry run posts nothing" test ! -e "$JT_POSTED"
+  tap_is "an issue already in the status asked for, any case, stays" \
+    "$(jt ABC-1 backlog; echo "exit $?")" "$(printf '%s\n' 'ABC-1: already in Backlog' 'exit 0')"
+  tap_run "and nothing is posted" test ! -e "$JT_POSTED"
 
   tap_is "a transition prints the move" \
     "$(jt ABC-1 blocked)" "ABC-1: Backlog -> Blocked"
@@ -114,6 +119,15 @@ if [[ "$LIST" -eq 1 ]]; then
   exit 0
 fi
 
+FROM=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issue/${KEY}?fields=status" | jq -r '.fields.status.name') \
+  || { echo "Cannot read the status of $KEY" >&2; exit 1; }
+# No transition leads to the status an issue is in, so a retry after the move
+# landed would find none: an issue already there is done.
+if [[ "${FROM,,}" == "${WANT,,}" ]]; then
+  echo "$KEY: already in $FROM"
+  exit 0
+fi
+
 # A transition's own name is matched first, so two transitions leading to one
 # status stay reachable by name; a status is matched only when no name is.
 MATCHES=$(jq -r --arg w "$WANT" '
@@ -136,9 +150,6 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   jq '.' <<<"$PAYLOAD"
   exit 0
 fi
-
-FROM=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issue/${KEY}?fields=status" | jq -r '.fields.status.name') \
-  || { echo "Cannot read the status of $KEY" >&2; exit 1; }
 
 RESP_FILE=$(mktemp)
 trap 'rm -f "$RESP_FILE"' EXIT

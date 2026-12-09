@@ -210,11 +210,26 @@ mc_stale_repo() {
 # volume that is not mounted.
 mc_store_present() { [[ -n "$(mem_facts)" ]]; }
 
-mc_delete() {   # FILE — remove the fact and its index line, leaving no trace
-  [[ "$DRY" -eq 1 ]] && return
-  local b; b=$(basename "$1")
-  grep -vF -- "($b)" "$MEMORY_FILE" > "$MEMORY_FILE.tmp" && mv "$MEMORY_FILE.tmp" "$MEMORY_FILE"
-  rm -f "$1"
+# mc_delete NAME — remove a contradicted fact through memory_fact.sh, the one
+# remover, keeping the whole fact it prints for the report. A removal it refuses
+# leaves the fact, counted unchecked, with its reason. A dry run removes nothing.
+mc_delete() {
+  local err text
+  [[ "$DRY" -eq 1 ]] && { mc_gone "$1" ""; return; }
+  err=$(mktemp) || { mc_kept "$1" "no temporary file for its stderr"; return; }
+  if text=$("$SCRIPTS_DIR/memory_fact.sh" remove "$1" 2>"$err"); then mc_gone "$1" "$text"
+  else mc_kept "$1" "$(mc_why "$err")"; fi
+  rm -f "$err"
+}
+
+mc_gone() {  # NAME TEXT
+  echo "  DELETED    $1 — verify contradicted it"
+  deleted=$((deleted + 1)); deleted_text+="$2"$'\n\n'
+}
+
+mc_kept() {  # NAME WHY
+  echo "  unchecked  $1 — verify contradicted it, but its removal was refused$(mc_said "$2")"
+  unchecked=$((unchecked + 1))
 }
 
 # --- Every store ------------------------------------------------------------
@@ -383,11 +398,7 @@ mc_run() {
              unchecked=$((unchecked + 1)) ;;
       flaky) echo "  unchecked  $name — its verify failed once and passed once; not evidence"
              unchecked=$((unchecked + 1)) ;;
-      contradicted)
-        deleted_text+="$name: $(mem_field "$f" description)"$'\n'
-        deleted_text+="$(sed '1,/^---$/d; 1,/^---$/d' "$f")"$'\n\n'
-        echo "  DELETED    $name — verify contradicted it"
-        mc_delete "$f"; deleted=$((deleted + 1)) ;;
+      contradicted) mc_delete "$name" ;;
     esac
   done < <(mem_facts)
 }
@@ -511,6 +522,22 @@ mc_self_test() {
   check "an empty store reads as a missing store" '! ( MEM_DIR="$d/none"; mc_store_present )'
   check "the counts are 2 held, 1 deleted, 7 unchecked" 'grep -q "COUNTS 2 1 7" <<<"$out"'
 
+  # The remover refuses: the fact stays, counted unchecked, with its reason.
+  mc_fixture "$d" refused 'false'
+  mkdir -p "$d/stub"
+  printf '#!/usr/bin/env bash\necho "memory_fact: no room" >&2\nexit 1\n' > "$d/stub/memory_fact.sh"
+  chmod +x "$d/stub/memory_fact.sh"
+  # shellcheck disable=SC2034
+  out=$(
+    MEMORY_FILE="$d/MEMORY.md"; MEM_DIR="$d"; DRY=0; SCRIPTS_DIR="$d/stub"
+    MC_STALE=([api/zzq-fixture]="x")
+    mc_run
+    echo "COUNTS $held $deleted $unchecked"
+  )
+  check "a removal the remover refuses keeps the fact" '[[ -f "$d/refused.md" ]]'
+  check "and counts it unchecked, quoting the refusal" \
+    'grep -qx "  unchecked  refused — verify contradicted it, but its removal was refused: memory_fact: no room" <<<"$out" && grep -q "COUNTS 2 0 8" <<<"$out"'
+
   rm -rf "$d"
   return $rc
 }
@@ -558,6 +585,8 @@ mc_e2e_test() {
   # The report is the only place a deleted fact's text survives.
   tap_is "the report records what was deleted" "$(grep -q 'e2egone' "$report" 2>/dev/null && echo true || echo false)" \
     'true'
+  tap_is "and keeps the deleted fact whole, its body and its verify" \
+    "$(grep -c '^fixture body$' "$report" 2>/dev/null) $(grep -c '^  verify: false$' "$report" 2>/dev/null)" "1 1"
   tap_is "a journal copy that failed is said, naming the report that holds the text" \
     "$(grep -c "the journal entry for the deletions failed; $report holds the text" <<<"$out")" 1
 

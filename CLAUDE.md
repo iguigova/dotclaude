@@ -41,6 +41,8 @@ After each turn that changed state — code/doc/config edits, commits, ticket/wi
 
 `-n` opens a note, `--placed` closes it and `-c` carries the commit message; `--help` states all three. Report a note as `journal_queue.sh --show` prints it, its id **and** its whole text, since a bare id is nothing the user can weigh, correct or close and a paraphrase is a claim nobody wrote. `/notes` does the placing; `journal_queue.sh --help` states the queue.
 
+A check that settles a decision — the cause, whether a fix works, a claim the work rests on — is predicted in the journal before it runs: `journal.sh -t … -b … -p "<claim> — refuted if <result>"`, then `--outcome "<id>: held|refuted — <what was observed>"` in the entry after it. The prediction's earlier entry is what shows the target was drawn before the shot; `/recap` lists the session's.
+
 The showcase page, `~/.claude/index.html`, served at https://iguigova.github.io/dotclaude/, shows this system to a visitor in diagrams. `session_end_export.sh` publishes it to the clone `~/src/oceanhue/dotclaude`, which is never edited by hand; fix every export hit `tooling_commit.sh` prints before the session ends.
 
 # Coding Guidelines

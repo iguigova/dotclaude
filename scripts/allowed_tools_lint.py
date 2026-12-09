@@ -2,9 +2,10 @@
 """Check a skill's or command's `allowed-tools` Bash rules against the shell
 commands its steps run: a command no rule admits, and a rule no command uses.
 
-    allowed_tools_lint.py [PATH ...]   # a file, or a root whose skills and
-                                       # commands are read; default: ~/.claude
-                                       # and the cwd's .claude
+    allowed_tools_lint.py [PATH ...]   # a file, or a root holding skills/
+                                       # and commands/, whatever its name;
+                                       # default: ~/.claude and the cwd's
+                                       # .claude
     allowed_tools_lint.py --self-test
     allowed_tools_lint.py --help
 
@@ -327,9 +328,8 @@ def files(args: list[str]) -> list[pathlib.Path]:
         if p.is_file():
             out.append(p)
             continue
-        base = p if p.name == ".claude" else p / ".claude"
         out += [pathlib.Path(i["path"])
-                for i in skills_in(base, "") + commands_in(base, "")]
+                for i in skills_in(p, "") + commands_in(p, "")]
     return out
 
 
@@ -357,7 +357,11 @@ def self_test() -> int:
             "job.sh <a|b> <id>\n"
             "```\n")
         got = [r.replace(str(root) + "/", "") for r in lint(cmd)]
-        by_root = files([str(root)])
+        by_root = files([str(root / ".claude")])
+        tree = root / "tree"
+        (tree / "commands").mkdir(parents=True)
+        (tree / "commands/t.md").write_text("---\ndescription: d\n---\nbody\n")
+        by_tree = files([str(tree)])
         cmd_root = project_root(cmd)
     want = [".claude/commands/c.md:7\tunruled\ttest -r f",
             ".claude/commands/c.md:7\tunruled\texit 1",
@@ -395,6 +399,8 @@ def self_test() -> int:
                 "xargs"],
             "a process wrapper is read as the command it runs")
     t.check(by_root == [cmd], "a root's commands are found")
+    t.check(by_tree == [tree / "commands/t.md"],
+            "a root is read whatever its folder's name, as the gate's scratch tree is")
     t.check(cmd_root == root.resolve(),
             "a file under .claude has the folder holding it as its root")
     t.check(project_root(pathlib.Path("/no-such-folder/c.md"))

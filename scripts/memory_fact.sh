@@ -20,9 +20,12 @@
 # mem_shallow) is written, with a warning on stderr: it holds whatever a live
 # system does, and the nightly check counts it apart.
 #
-# Every call ends in memory_lint.sh. A call the lint rejects is rolled back whole,
-# so a rejected write leaves the store exactly as it found it and the caller sees
-# the lint's own complaint.
+# Every call ends in memory_lint.sh. A write the lint rejects is rolled back whole,
+# so it leaves the store exactly as it found it and the caller sees the lint's own
+# complaint. A removal takes only the fact's file and its own pointer lines, so it
+# adds no lint error: one the lint reports then was the store's already, and is
+# printed without undoing the removal. memory_check.sh deletes through it, and a
+# store that already fails the lint must not keep a contradicted fact.
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -137,26 +140,20 @@ mf_rollback() {
   rm -f "$idx_bak" "$file_bak"
 }
 
+# mf_remove NAME — the fact file and every pointer line naming it. Taking
+# exactly those, a removal adds no lint error, so one the lint
+# reports afterwards was the store's already: it is printed, and the removal
+# stands.
 mf_remove() {  # NAME
-  local name="$1" file idx_bak file_bak
-  file="$MEM_DIR/$name.md"
+  local name="$1" file="$MEM_DIR/$1.md"
   [[ -f "$file" ]] || die "no fact named $name"
-
-  idx_bak=$(mktemp); cp "$MEMORY_FILE" "$idx_bak"
-  file_bak=$(mktemp); cp "$file" "$file_bak"
+  awk -v p="- [$name](" 'index($0, p) != 1' "$MEMORY_FILE" > "$MEMORY_FILE.tmp" \
+    || { rm -f "$MEMORY_FILE.tmp"; die "cannot read $MEMORY_FILE; the store is unchanged"; }
 
   printf -- '--- removed fact: %s ---\n' "$name"
   cat "$file"
-
-  grep -v "^- \[$name\](" "$idx_bak" > "$MEMORY_FILE"
-  rm -f "$file"
-
-  if ! mf_lint; then
-    cp "$idx_bak" "$MEMORY_FILE"; cp "$file_bak" "$file"
-    rm -f "$idx_bak" "$file_bak"
-    die "the lint rejected this removal; the store is unchanged"
-  fi
-  rm -f "$idx_bak" "$file_bak"
+  mv "$MEMORY_FILE.tmp" "$MEMORY_FILE" && rm -f "$file" || die "could not remove $name"
+  mf_lint || echo "memory_fact: the store fails the lint above; removing $name added none of it" >&2
   echo "fact removed → $name" >&2
 }
 
@@ -175,7 +172,7 @@ mf_verify() {  # NAME
 self_test() {
   # shellcheck source=tap.sh
   . "$(dirname "${BASH_SOURCE[0]}")/tap.sh"
-  local d out
+  local d out st
   d=$(mktemp -d); trap 'rm -rf "$d"' RETURN
   printf '# F\n\n' > "$d/MEMORY.md"
   printf -- '- [keep](keep.md) — an existing fact\n' >> "$d/MEMORY.md"
@@ -244,6 +241,13 @@ self_test() {
     eval '[[ ! -e "$d/new.md" && $(grep -c "^- \[" "$d/MEMORY.md") -eq 1 ]]'
   tap_run "removing what is not there is refused" \
     eval '! run remove nothing >/dev/null 2>&1'
+  fact axb true | run write axb "plain" >/dev/null
+  # A store the lint already rejects: a fact file with no pointer.
+  printf -- '---\nname: loose\ndescription: "d"\nmetadata:\n  type: reference\n  verify: true\n---\n\nb\n' > "$d/loose.md"
+  out=$(run remove axb 2>&1 >/dev/null); st=$?
+  tap_is "a removal from a store the lint already rejects stands, and says the fault is not its own" \
+    "$st $([[ -e "$d/axb.md" ]] && echo kept || echo gone) $(grep -c 'removing axb added none of it' <<<"$out")" "0 gone 1"
+  rm -f "$d/loose.md"
   tap_run "verify runs a fact's check and exits as it did" \
     eval '[[ "$(run verify keep)" == "verify: keep exited 0" ]]'
   tap_run "verifying what is not there is refused" \

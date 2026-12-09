@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """change_gate_tools.py — change_gate.py's mutation through the tools that mutate for us: Stryker, go-gremlins, Dart's mutation_test and cargo-mutants.
 
-Imported, never run; ``python3 change_gate_tools.py --self-test`` runs change_gate's whole
-suite: the parts are one tool, and the cases that pin one part sit beside another.
+Imported, never run; ``python3 change_gate_tools.py --self-test`` runs the cases that pin this part,
+and change_gate.py --self-test runs those that pin its dispatch.
 """
 
 import contextlib
@@ -364,14 +364,12 @@ def self_test_fakes(folder: Path) -> Path:
 
 
 def self_test_tools(t: Tap) -> None:
-    from change_gate_complexity import self_test_complexity
     with tempfile.TemporaryDirectory() as tmp:
         repo, fakes = self_test_repo(Path(tmp)), self_test_fakes(Path(tmp) / "fakes")
         with self_test_env(PATH=f"{fakes}:{os.environ['PATH']}"):
             self_test_js(t, repo, fakes)
             self_test_go_dart(t, repo, fakes)
             self_test_rust(t, repo, fakes)
-            self_test_complexity(t, repo)
     self_test_rust_live(t)
     self_test_rust_skip(t)
 
@@ -613,10 +611,20 @@ def self_test_rust_skip(t: Tap) -> None:
     t.check(verify.returncode == 0 and printed.getvalue().endswith(" # SKIP rustup, cargo or cargo-mutants is not installed\n1..1\n"),
             "with no Rust tool installed the live case is skipped, in TAP the sweep accepts", printed.getvalue(), verify.stdout)
 
-def self_test() -> int:
-    from change_gate import self_test as whole
+def self_test_lines(t: Tap) -> None:
+    got = ranges(Change("a.js", frozenset({1, 2, 3, 5})))
+    t.check(got == ["a.js:1-3", "a.js:5-5"], "consecutive changed lines are one Stryker range", *got)
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "f").write_text("a = 1\n# mutation: equivalent — why\n")
+        t.check(accepted(Path(tmp), "f", 2) and not accepted(Path(tmp), "f", 0) and not accepted(Path(tmp), "f", 3),
+                "a survivor is accepted only on a real line marked equivalent")
 
-    return whole()
+
+def self_test() -> int:
+    t = Tap()
+    self_test_tools(t)
+    self_test_lines(t)
+    return t.end()
 
 
 if __name__ == "__main__":

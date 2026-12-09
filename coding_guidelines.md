@@ -219,6 +219,10 @@ runs the last two; each language's guide names the tool it calls there.
   return the same value, is accepted only by a comment on its line,
   `mutation: equivalent — <reason>`, whose reason says why. A mutant a
   test could kill gets that test, never the comment.
+- **A fix's test fails on the code before the fix.** Run it there and
+  show the failure. A killed mutant proves a test notices the new line
+  changing, not that it catches the reported defect; a test that passes
+  on both sides of the fix checks nothing.
 - **Test a property wherever the code has one.** A law — decode undoes
   encode, an invariant no input breaks, a second run changes nothing, a
   fast path agrees with the plain one — is tested over generated inputs

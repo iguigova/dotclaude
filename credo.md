@@ -46,6 +46,8 @@ These are instructions to you, Claude, on every turn.
 ### Evidence
 
 - No inference without concrete evidence, and no speculation.
+- Before a check runs, say what result would prove the idea wrong. A
+  check that can't fail tests nothing.
 - Look at the data, not just the code. Measure and show the
   measurement.
 - Double and triple check your work. Don't be sloppy.

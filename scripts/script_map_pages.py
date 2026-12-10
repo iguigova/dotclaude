@@ -15,12 +15,15 @@ triggers. A page loads brand.css, brand.js and analytics.js from the site
 root, two folders above index.html, as every page the site serves does. Each
 diagram is Mermaid at a pinned version, drawn in the page's theme and drawn
 again when the theme changes, and a table beside it carries the same facts,
-so a reader with no script, or no sight of the diagram, misses nothing.
+so a reader with no script, or no sight of the diagram, misses nothing. A
+part's diagram draws each family of two or more scripts, the name up to its
+first _ or ., as one box, so a large part fits its page; its table keeps a
+row per script.
 """
 import html
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from tap import Tap, scratch
@@ -242,21 +245,49 @@ def system_page(facts: dict) -> str:
 
 # ── A part's page ───────────────────────────────────────────────────
 
+def family(name: str) -> str:
+    """A script's family: its name up to the first _ or ., which the naming rule puts first."""
+    return re.split(r'[_.]', name, maxsplit=1)[0]
+
+
+def pattern(fam: str, members: list[str]) -> str:
+    """The glob a family's box shows: jira_* when every member follows the family with _, else tap*."""
+    seps = {m[len(fam)] for m in members}
+    return fam + (seps.pop() if len(seps) == 1 else '') + '*'
+
+
+def boxes(names: list[str]) -> dict[str, str]:
+    """Each script's box in a part's diagram: its family's glob when the family has two or more, else its name."""
+    members = defaultdict(list)
+    for n in names:
+        members[family(n)].append(n)
+    return {n: pattern(family(n), members[family(n)]) if len(members[family(n)]) > 1 else n for n in names}
+
+
 def part_diagram(facts: dict, part: dict) -> str:
-    inside, of = set(part['scripts']), part_of(facts)
-    lines = ['flowchart LR', f'  subgraph {node(part["name"])}[{label(part["name"])}]']
-    lines += [f'    {node(n)}[{label(n)}]' for n in part['scripts']]
-    lines.append('  end')
-    touching = [(a, b) for a, b, _ in sorted(facts['edges']) if a in inside or b in inside]
-    near = {of[n] for pair in touching for n in pair} - {part['name']}
-    lines += [f'  {node("part " + p)}[[{label(p)}]]' for p in sorted(near)]
-    lines += [f'  {node(edge_end(a, inside, of))} --> {node(edge_end(b, inside, of))}' for a, b in touching]
+    box = boxes(part['scripts'])
+    lines = ['flowchart LR', f'  subgraph {node(part["name"])}[{label(part["name"])}]', *box_lines(box), '  end',
+             *call_lines(facts, part['name'], box)]
     return '\n'.join(dict.fromkeys(lines))
 
 
-def edge_end(name: str, inside: set, of: dict) -> str:
-    """A script inside the part by its own name; one outside by its part's, drawn as one box."""
-    return name if name in inside else 'part ' + of[name]
+def box_lines(box: dict) -> list[str]:
+    size = Counter(box.values())
+    return [f'    {node(b)}[{label(b if n == 1 else f"{b} ({n})")}]' for b, n in size.items()]
+
+
+def call_lines(facts: dict, part: str, box: dict) -> list[str]:
+    """The parts the boxes call or are called by, then each call between two boxes, once."""
+    of = part_of(facts)
+    touching = [(a, b) for a, b, _ in sorted(facts['edges']) if a in box or b in box]
+    near = {of[n] for pair in touching for n in pair} - {part}
+    ends = [(edge_end(a, box, of), edge_end(b, box, of)) for a, b in touching]
+    return [f'  {node("part " + p)}[[{label(p)}]]' for p in sorted(near)] + [f'  {node(a)} --> {node(b)}' for a, b in ends if a != b]
+
+
+def edge_end(name: str, box: dict, of: dict) -> str:
+    """A script inside the part by its box; one outside by its part's, drawn as one box."""
+    return box.get(name) or 'part ' + of[name]
 
 
 def script_row(facts: dict, name: str) -> list[str]:
@@ -270,7 +301,7 @@ def part_page(facts: dict, part: dict) -> str:
         ('What it shares', f'<p>{esc(part["shares"])}</p>'),
         ('State it keeps', f'<ul>{"".join(f"<li><code>{esc(s)}</code></li>" for s in part["state"])}</ul>'
          if part['state'] else '<p>None of its own.</p>'),
-        ('Its scripts', figure(part_diagram(facts, part), f'The {part["name"]} scripts, and the parts they call')
+        ('Its scripts', figure(part_diagram(facts, part), f'The {part["name"]} scripts by family, and the parts they call')
          + table(['Script', 'Its job', 'Started by', 'Calls', 'Lines'], [script_row(facts, n) for n in part['scripts']])),
     ]
     return page(part['name'], esc(part['purpose']), sections, 0)
@@ -386,6 +417,15 @@ def self_test_part(t: Tap) -> None:
             'a part lists the state it keeps, or says it keeps none')
     t.check('<td><code>hook:Stop</code>, <code>skill:x</code>, <code>c.sh</code></td><td><code>b.py</code>, <code>c.sh</code></td><td>30</td>'
             in part, 'a script row says what starts and calls it, what it calls, and its size')
+    names = ['jira_x.sh', 'jira_y.sh', 'tap.sh', 'tap_z.sh', 'solo.sh']
+    calls = [('jira_x.sh', 'jira_y.sh', 'runs'), ('jira_x.sh', 'c.sh', 'runs'), ('jira_y.sh', 'c.sh', 'runs'),
+             ('solo.sh', 'jira_x.sh', 'runs')]
+    grouped = dict(facts, scripts={**facts['scripts'], **{n: {'part': 'C'} for n in names}}, edges=facts['edges'] + calls)
+    drawn = part_diagram(grouped, {'name': 'C', 'scripts': names})
+    t.check('n_jira__["jira_* (2)"]' in drawn and 'n_tap_["tap* (2)"]' in drawn and 'n_solo_sh["solo.sh"]' in drawn,
+            'a part draws a family of two or more as one box with its glob and count, and a lone script by its name', drawn)
+    t.check(drawn.count('n_jira__ --> n_part_b') == 1 and 'n_solo_sh --> n_jira__' in drawn and 'n_jira__ --> n_jira__' not in drawn,
+            'a family box draws each call once, and a call inside the family not at all', drawn)
 
 
 def self_test_script(t: Tap) -> None:

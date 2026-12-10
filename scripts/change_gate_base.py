@@ -218,7 +218,9 @@ def code_part(line: str, language: str) -> str:
     return blanked[: comment.start()] if comment else blanked
 
 
-SHELL_TEST_START = re.compile(r"^(\s*)(self_test\w*\s*\(\)\s*\{|if .*--self-test.*;\s*then\s*$)")
+SHELL_TEST_START = re.compile(
+    r"^(\s*)(\w*self_test\w*\s*\(\)\s*\{|if .*(--self-test|\{BASH_SOURCE\[0\]\}\" ==? \"\$0\").*;\s*then\s*$)"
+)
 
 
 PY_TEST_DEF = re.compile(r"^(\s*)def _?self_test\w*\(")
@@ -335,6 +337,11 @@ def self_test_reading(t: Tap) -> None:
     t.check(test_region(["x=1", "self_test() { echo; }", "y=2"], "shell") == {2}, "a one-line shell self_test is test code alone")
     t.check(test_region(["x=1", "self_test_e2e() {", "  echo", "}", "y=2"], "shell") == {2, 3, 4},
             "a shell self_test_ helper is test code, as a Python one is")
+    t.check(test_region(["x=1", "csu_self_test() {", "  echo", "}", "y=2"], "shell") == {2, 3, 4},
+            "a shell self-test named after its script is test code")
+    lib = ["x=1", 'if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then', "  echo", "fi", 'if [ "${BASH_SOURCE[0]}" = "$0" ]; then', "fi"]
+    t.check(test_region(lib, "shell") == {2, 3, 4, 5, 6},
+            "a library's block for being run rather than sourced is test code", str(test_region(lib, "shell")))
 
 
 def self_test_bases(t: Tap) -> None:

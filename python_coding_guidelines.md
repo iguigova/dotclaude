@@ -1139,10 +1139,13 @@ Docstring format above is the Python-specific mechanics. What a comment or docst
   test for a line run only at import. The command is CI's, over the test
   paths the change touches, given as
   `--test 'python=.venv/bin/python -m pytest tests'`; with none it is
-  `<repo>/.venv/bin/python -m pytest`. When CI's own run already recorded
-  per-test coverage (`--cov-context=test`), `--coverage <file>` hands that
-  file over, and the gate reruns only the tests covering the changed lines
-  instead of the whole suite. A changed file that file never recorded, such
+  `<repo>/.venv/bin/python -m pytest`. Per-test coverage is recorded with
+  `COVERAGE_CORE=ctrace`: the sysmon core, coverage.py's default from Python
+  3.14, names only the first test to run a comprehension or lambda line. When
+  CI's own run already recorded per-test coverage (`--cov-context=test`)
+  under that core, `--coverage <file>` hands that file over, and the gate
+  reruns only the tests covering the changed lines instead of the whole
+  suite. A changed file that file never recorded, such
   as one outside its `--cov` root, is measured by the gate's own run instead.
 - **A script that offers `--self-test` is tested by it.** Its `self_test`
   functions are test code and are not mutated, so the self-test's helpers

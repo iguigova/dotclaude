@@ -26,6 +26,8 @@ if [ "${1:-}" = --self-test ]; then
   fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
   mkdir -p "$fx/scripts"; echo '{}' > "$fx/settings.json"
   printf '<!-- hooks:begin -->\n<!-- hooks:end -->\n' > "$fx/ARCHITECTURE.md"
+  mkdir -p "$fx/architecture"
+  printf '{"parts": [{"name": "all", "purpose": "p", "shares": "s", "state": [], "scripts": ["clean.sh"]}]}\n' > "$fx/architecture/model.json"
   printf '#!/usr/bin/env bash\n# offers --self-test\nprintf "ok 1 - x\\n1..1\\n"\n' > "$fx/scripts/clean.sh"
   git -C "$fx" init -q
   git -C "$fx" add -A && git -C "$fx" -c user.email=t@t -c user.name=t commit -qm base
@@ -38,6 +40,12 @@ if [ "${1:-}" = --self-test ]; then
   printf '#!/usr/bin/env bash\n# offers --self-test\nprintf "not ok 1 - x\\n1..1\\n"; exit 1\n' > "$fx/scripts/red.sh"
   tap_like "a failing self-test fails the gate, naming the script" "$(gate)" "*FAIL scripts/red.sh --self-test*selftest: FAIL"
   rm "$fx/scripts/red.sh"
+  printf '#!/usr/bin/env bash\n# offers --self-test\nprintf "ok 1 - x\\n1..1\\n"\n' > "$fx/scripts/stray.sh"
+  git -C "$fx" add scripts/stray.sh
+  tap_like "a script in no part of the map fails the gate" "$(gate)" "*stray.sh: in no part*selftest: FAIL"
+  git -C "$fx" mv scripts/stray.sh scripts/st-ray.sh
+  tap_like "a hyphenated script name fails the gate" "$(gate)" "*st-ray.sh: a script is named in lower_snake_case*selftest: FAIL"
+  git -C "$fx" rm -qf scripts/st-ray.sh
   printf '#!/usr/bin/env bash\necho hi\n' > "$fx/hook.sh"; git -C "$fx" add hook.sh
   tap_like "a tracked script outside scripts/ with no self-test fails the gate" "$(gate)" "*FAIL hook.sh offers no --self-test*selftest: FAIL"
   git -C "$fx" rm -q --cached hook.sh; rm "$fx/hook.sh"
@@ -54,10 +62,10 @@ if [ "${1:-}" = --self-test ]; then
   tap_end
 fi
 
-copy=0 root=$here
+copy=0 root=$here copy_flag=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --copy) copy=1; shift ;;
+    --copy) copy=1; copy_flag=(--copy); shift ;;
     --root) flag_value "$@"; root=$2; shift 2 ;;
     *) echo "selftest.sh: unknown argument: $1 (takes --copy, --root DIR, --self-test)" >&2; exit 2 ;;
   esac
@@ -95,6 +103,9 @@ gate_run "$GATE_SCRIPTS/settings_lint.py" ../settings.json
 
 echo "== 5b. ARCHITECTURE.md lists the hooks settings.json runs, in their own headers' words =="
 gate_run "$GATE_SCRIPTS/hook_list.py" --check ../ARCHITECTURE.md
+
+echo "== 5b2. every script is placed on the map, and named by the rules =="
+gate_run "$GATE_SCRIPTS/script_map.py" --check "${copy_flag[@]}" ..
 
 echo "== 5c. every page's line numbers and --help quotes are what its files say =="
 for page in ../pages/*.html; do

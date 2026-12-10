@@ -138,7 +138,9 @@ Covered = dict[str, dict[int, list[str]]]
 def measured(work: Path, files: list[Change], pytest: list[str]) -> tuple[Covered, float | None, list[str]]:
     """Run the whole command once with per-test coverage, in the copy."""
     coverage = work / ".coverage"
-    baseline = ["env", f"COVERAGE_FILE={coverage}", *pytest,
+    # The sysmon core stops watching a line once it has run, so only the first test to reach a
+    # comprehension or lambda line is recorded on it; the ctrace core records every test.
+    baseline = ["env", f"COVERAGE_FILE={coverage}", "COVERAGE_CORE=ctrace", *pytest,
                 "-q", "-p", "no:cacheprovider", "--cov", "--cov-context=test", "--cov-report="]
     took, tail = timed(baseline, work, tap=False)
     covered = {c.path: covering_tests(coverage, work / c.path, c.path) for c in files} if took is not None else {}
@@ -410,9 +412,23 @@ def self_test_reuse(t: Tap) -> None:
         t.check(status == 1 and "fails before any mutation" in out,
                 "with a reused coverage file, covering tests that fail unmutated still fail the gate", out)
 
+
+def self_test_comprehension(t: Tap) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = self_test_repo(Path(tmp))
+        tests = ("from big import big\n\n\ndef test_a_keeps():\n    assert big([5]) == [5]\n\n\n"
+                 "def test_b_boundary():\n    assert big([1]) == []\n")
+        self_test_files(repo, {"big.py": "def big(xs):\n    return [x for x in xs if x > 1]\n", "test_big.py": tests})
+        with self_test_env(COVERAGE_CORE="sysmon"):
+            status, out = self_test_run(repo, "--check", "mutation")
+        t.check(status == 0 and "big.py:2:" not in out,
+                "a comprehension line names every test that ran it, so the one test on its boundary kills the mutant", out)
+
+
 def self_test() -> int:
     t = Tap()
     self_test_python(t)
+    self_test_comprehension(t)
     self_test_reuse(t)
     self_test_commands(t)
     self_test_scripts(t)

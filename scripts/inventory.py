@@ -1878,7 +1878,7 @@ def restate_cases() -> dict:
     return out
 
 
-def fixture(tmp: Path) -> tuple[Path, Path, Path]:
+def self_test_fixture(tmp: Path) -> tuple[Path, Path, Path]:
     home, project = tmp / "home", tmp / "proj"
     write(home / "commands/mine.md", "---\ndescription: Mine.\n---\nbody\n")
     (home / "commands/theirs.md").symlink_to(
@@ -1941,11 +1941,11 @@ def fixture(tmp: Path) -> tuple[Path, Path, Path]:
     write(project / ".gitignore",
           ".claude/settings.local.json\n.claude/commands/kept.md\n")
     commit(project)
-    journal_fixture(project / ".claude/session_history.md")
+    self_test_journal_fixture(project / ".claude/session_history.md")
     transcripts = tmp / "transcripts"
-    transcript_fixture(transcripts)
-    bash_fixture(transcripts, project)
-    other_fixture(tmp, home)
+    self_test_transcript_fixture(transcripts)
+    self_test_bash_fixture(transcripts, project)
+    self_test_other_fixture(tmp, home)
     write(transcripts / "memory/fact.md",
           "---\ndescription: A fact.\n---\nbody\n")
     # A colon forces the quotes, and the quotes must not reach the reader.
@@ -1954,7 +1954,7 @@ def fixture(tmp: Path) -> tuple[Path, Path, Path]:
     return home, project, transcripts
 
 
-def other_fixture(tmp: Path, home: Path) -> None:
+def self_test_other_fixture(tmp: Path, home: Path) -> None:
     """Another project: its skill names one global script and a second that it
     shadows with a script of its own, and its session runs a third."""
     for name in ("named_there.sh", "run_there.sh", "shadowed.sh"):
@@ -1981,7 +1981,7 @@ def commit(repo: Path) -> None:
         subprocess.run(["git", "-C", str(repo), *args], check=True)
 
 
-def journal_fixture(hist: Path) -> None:
+def self_test_journal_fixture(hist: Path) -> None:
     write(hist, "# Log\n")
     env = {**os.environ, "JOURNAL_HIST": str(hist)}
     out = subprocess.run([str(SCRIPTS / "journal.sh"), "-t", "chore: fixture",
@@ -2021,7 +2021,7 @@ def journal_fixture(hist: Path) -> None:
         env=env, check=True, capture_output=True)
 
 
-def transcript_fixture(root: Path) -> None:
+def self_test_transcript_fixture(root: Path) -> None:
     agent = {"type": "tool_use", "id": "t1", "name": "Agent"}
     load = {"type": "tool_use", "id": "t2", "name": "Skill",
             "input": {"skill": "alpha"}}
@@ -2074,7 +2074,7 @@ def bash(uuid, ts, cwd, tid, command, tool="Bash") -> dict:
     return {**assistant(uuid, uuid, ts, {}, None, [call]), "cwd": cwd}
 
 
-def bash_fixture(root: Path, project: Path) -> None:
+def self_test_bash_fixture(root: Path, project: Path) -> None:
     """Script runs, each a case the reader must tell apart: a run behind a cd,
     assignments and launchers; a cat of the same file; a path inside a heredoc;
     a call copied into a second transcript; a run before the window; a script
@@ -2123,7 +2123,7 @@ PROBE_CASES = {
 }
 
 
-EXPECTED = {
+SELF_TEST_EXPECTED = {
     "census": [("command", "global", "mine"),
                ("command", "global", "quoted"),
                ("command", "project", "beta"),
@@ -2629,24 +2629,24 @@ def self_test_find_project(tmp: Path) -> dict:
 
 def self_test() -> int:
     with tempfile.TemporaryDirectory() as d:
-        home, project, transcripts = fixture(Path(d))
+        home, project, transcripts = self_test_fixture(Path(d))
         inv = inventory(home, project, transcripts, dt.date.today())
         seen, extra = observed(inv), attention_facts(inv)
         got = {**seen, **extra, "probe.bundle_edit": bundle_edit(inv),
                **self_test_find_project(Path(d))}
         render_choice(chosen(inv["items"], "CLAUDE.md", None))
-    got["desc"] = {k: got["desc"][k] for k in EXPECTED["desc"]}
+    got["desc"] = {k: got["desc"][k] for k in SELF_TEST_EXPECTED["desc"]}
     # A dict keeps the last of two equal keys without a word, so a check that
     # reuses a key replaces the older one and both still read as passing.
     twice = sorted(set(seen) & set(extra) | set(repeated_keys()))
     t = Tap()
     t.check(not twice, "no check reuses a key, so every check runs", *twice)
-    # An assertion is only an assertion once EXPECTED names it, so a key on one
+    # An assertion is only an assertion once SELF_TEST_EXPECTED names it, so a key on one
     # side and not the other fails: otherwise a new check passes without running.
-    only_got, only_exp = sorted(set(got) - set(EXPECTED)), sorted(set(EXPECTED) - set(got))
-    t.check(not only_got, "every answer computed is in EXPECTED", *only_got)
-    t.check(not only_exp, "every answer in EXPECTED is computed", *only_exp)
-    for k, want in EXPECTED.items():
+    only_got, only_exp = sorted(set(got) - set(SELF_TEST_EXPECTED)), sorted(set(SELF_TEST_EXPECTED) - set(got))
+    t.check(not only_got, "every answer computed is in SELF_TEST_EXPECTED", *only_got)
+    t.check(not only_exp, "every answer in SELF_TEST_EXPECTED is computed", *only_exp)
+    for k, want in SELF_TEST_EXPECTED.items():
         t.check(got.get(k) == want, k, f"expected {want!r}", f"got {got.get(k)!r}")
     return t.end()
 

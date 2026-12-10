@@ -430,8 +430,8 @@ BashFAQ/062 notes that in Bash "you can simply use `trap cleanup EXIT`". A trap 
 
 Every script offers `--self-test`, which runs its cases and prints TAP through `tap.sh`: `ok N - <name>` or `not ok N - <name>` per case, `ok N - <name> # SKIP <reason>` for a case whose tool is not installed where it runs, detail lines as `# …`, and the plan `1..N` last. The sweep counts skipped cases beside the rest. The sweep in `selftest.sh` runs every folder holding a script the tree tracks. It fails a tracked script whose text does not contain `--self-test`, and a self-test whose stdout is anything but that format, whose exit disagrees with its cases, that has no cases, or that leaves anything in the `TMPDIR` the sweep gives it.
 
-- **Where it lives.** In a `self_test() {` function, or in an `if [[ "${1:-}" == --self-test ]]; then … fi` block, before argument parsing. Mutation leaves exactly those two forms alone (see below), so test code goes nowhere else.
-- **A library guards its block** with `[[ "${BASH_SOURCE[0]}" == "$0" ]]`, so sourcing it never runs the tests.
+- **Where it lives.** In a function whose name holds `self_test`, such as `self_test() {`, or in an `if [[ "${1:-}" == --self-test ]]; then … fi` block, before argument parsing. Mutation and `script_map.py` leave exactly these forms alone (see below), so test code goes nowhere else.
+- **A library guards its block** with `if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then … fi`, so sourcing it never runs the tests, and that block is test code too.
 - **Names.** A case's name says what holds — "a path absent at the ref learns nothing" — is unique in its script, and holds no `#`; `tap_skip` adds the one directive, `# SKIP <reason>` (`tap.sh`).
 - **Stdout is TAP alone.** What the code under test prints goes to stderr; `tap_run` and `tap_fails` send it there.
 - **Fixtures** are built in a `mktemp -d` folder that the self-test removes, and a case that needs a repository makes a real one with `git init -q`.
@@ -465,7 +465,7 @@ fi
 
 For each mutant it runs the script's own `--self-test`, which passes only by exiting 0 with a TAP plan and no failed case. A surviving mutant fails the gate.
 
-**Test code is not mutated.** The self-test's own code — a `self_test()` function, or an `if [[ "${1:-}" == --self-test ]]; then … fi` block — is left alone, because a weakened assertion is never caught by the assertion. Test code belongs there.
+**Test code is not mutated.** The self-test's own code — a function whose name holds `self_test`, an `if [[ "${1:-}" == --self-test ]]; then … fi` block, or a library's `BASH_SOURCE` block — is left alone, because a weakened assertion is never caught by the assertion. Test code belongs there.
 
 **An equivalent mutant is marked, with its reason.** A mutant no test can tell apart is accepted only when its line carries `# mutation: equivalent — <reason>`, the reason saying why. The marker exempts every mutant on its line, so a marked line carries the one operator it is about.
 

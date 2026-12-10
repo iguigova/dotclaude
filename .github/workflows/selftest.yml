@@ -1,6 +1,7 @@
 # Every push runs the self-tests on a clean machine, where this checkout is
 # ~/.claude, the tree the scripts were written for. A push to main then
-# publishes the site: this commit's files.
+# publishes the site: this commit's files, and under map/ the pages
+# script_map.py draws from them.
 name: selftest
 on:
   push:
@@ -49,6 +50,7 @@ jobs:
           site="$RUNNER_TEMP/site"
           mkdir -p "$site"
           git archive HEAD | tar -x -C "$site"
+          ~/.claude/scripts/script_map.py --out "$site/map"
       - id: site
         uses: actions/upload-pages-artifact@v5
         if: always()

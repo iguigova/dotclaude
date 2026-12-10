@@ -11,9 +11,12 @@ Two rules hold for every script:
    Python alike: Python imports a module only by an identifier, so this is
    the one style both languages can use.
 2. A name ending in `_lib` marks a file that is only sourced or imported,
-   never run as a command, such as `atlassian_lib.sh` and `flag_lib.sh`. A
+   never run as a command, so git does not mark it executable, such as
+   `atlassian_lib.sh` and `flag_lib.sh`. A
    library may go without the suffix: `tap.sh` and `resolve.py` keep their
    names.
+
+`scripts/script_map.py --check` holds both.
 
 A name is chosen by these conventions:
 

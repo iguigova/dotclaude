@@ -90,7 +90,9 @@ clone into the copy it tests in.
 A script is one verb. Its header is its contract, `--help` prints it, and
 its `--self-test` proves it; `shell_coding_guidelines.md` states the header,
 the exit codes and the self-test. Its name follows
-[`architecture/building.md`](architecture/building.md#names).
+[`architecture/building.md`](architecture/building.md#names), and a global
+script sits in exactly one part of `architecture/model.json`;
+`scripts/script_map.py --check` holds both.
 
 `scripts/project_file.sh --script <name>` resolves a script: the project's
 `.claude/scripts/<name>`, else `~/.claude/scripts/<name>`, else exit 1
@@ -159,6 +161,7 @@ implement a verb the same way, the implementation moves to the global layer.
 | A policy that holds every turn | `CLAUDE.md` |
 | The method | The skill |
 | A part drawn for a reader | A page in `pages/`, published with the export |
+| The scripts as one system | The map: `scripts/script_map.py --out` draws it from the code and `architecture/model.json` each time the site is built |
 
 A page quotes no line number or `--help` block by hand: each is an element
 `scripts/page_refs.py --write` fills from the file it names, and
@@ -249,7 +252,8 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 
 Every change is proven before it is kept. Each script's `--self-test` proves
 its contract. `scripts/selftest.sh` runs every self-test, `shellcheck`, and
-the lints for frontmatter, settings, allowed tools, flag values, prose names and page references, then
+the lints for frontmatter, settings, allowed tools, flag values, prose names and page references, and
+`scripts/script_map.py --check`, then
 `scripts/change_gate.py` holds the changed code to the complexity cap and the
 mutation check. `scripts/gate_lib.sh` holds the checks every tooling repo
 shares. `scripts/tooling_commit.sh` commits named paths only when that gate
@@ -400,7 +404,8 @@ therefore public, and names no employer.
 ### Add a script
 
 Search first with `script_find.py`. A new script is one verb, with its
-header, its exit codes and its `--self-test`. A verb that holds a project's
+header, its exit codes and its `--self-test`, and a global one joins a part of
+`architecture/model.json` in the same commit. A verb that holds a project's
 specifics lives in that project; one with none lives in the global layer. A
 project verb that a global part calls is listed with its contract in
 `scripts/project_verbs.txt`, in the same commit as its first caller. A

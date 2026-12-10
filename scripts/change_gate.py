@@ -35,16 +35,18 @@ Mutation runs per kind of file:
   Python              this script's mutator. The --test python command, else
                       `<repo>/.venv/bin/python -m pytest`, else `python3 -m
                       pytest`, runs once with per-test coverage (it needs
-                      pytest-cov); each mutant then runs, through -k, only the
-                      tests whose coverage ran its line, or the whole command
-                      for a line run only at import. --coverage names a
-                      coverage file a run with --cov-context=test already
-                      wrote, such as CI's own: the gate reads it instead of
-                      running the suite again, and reruns only the tests
-                      covering the changed lines, once, unmutated, to check
-                      the copy and time the mutants. When it never recorded
-                      a file a mutant runs on, the gate measures coverage
-                      itself, as without --coverage. A change with no mutant
+                      pytest-cov) under COVERAGE_CORE=ctrace, since the sysmon
+                      core names only the first test to run a comprehension
+                      or lambda line; each mutant then runs, through -k, only
+                      the tests whose coverage ran its line, or the whole
+                      command for a line run only at import. --coverage names
+                      a coverage file a run with --cov-context=test already
+                      wrote under that core, such as ci_gate's: the gate reads
+                      it instead of running the suite again, and reruns only
+                      the tests covering the changed lines, once, unmutated,
+                      to check the copy and time the mutants. When it never
+                      recorded a file a mutant runs on, the gate measures
+                      coverage itself, as without --coverage. A change with no mutant
                       to run passes without a test run. The src/ above each
                       changed file, the copy's src/ and its root lead
                       PYTHONPATH, ahead of an editable install.

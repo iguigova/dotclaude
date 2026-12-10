@@ -15,12 +15,14 @@ such as a standup, is not one. The newest of those threads is used, and
 ``recorded`` is false until ``send`` records it.
 
 The open PRs come from ``gh-ticket-prs.sh KEY``. A PR is ``announced`` once
-any message in the thread links it.
+any message in the thread links it, in its text or as a link in its own
+blocks, where a Markdown link keeps its url.
 
 KEY prints one JSON object:
 
   {"key", "ticket_url", "channel",
    "thread": null | {"ts", "permalink", "recorded", "last_mine": ts | null,
+                     "linked": [url, …],
                      "replies": [{"ts", "utc", "user", "name", "text"}]},
    "earlier": [{"ts", "permalink"}, …],
    "prs": [<gh-ticket-prs.sh object> + {"announced"}],
@@ -31,6 +33,7 @@ KEY prints one JSON object:
 
 - ``ticket_url``: the ticket's page on the site ``.claude/atlassian_site``
   names, for the message to link the key to.
+- ``linked``: every PR a message in the thread links, sorted.
 - ``earlier``: other threads of yours in the channel that name KEY, the
   duplicates a ticket had before it recorded its thread.
 - ``new``: ready, not approved, and not yet linked in the thread.
@@ -57,7 +60,7 @@ linked PR-URL, so a review's outcome can be told where the review was asked
 for. A request often names no ticket, so the PR is what is searched. It
 prints {"pr", "channel", "thread", "earlier"}: ``thread`` is the one whose
 latest message linking the PR is newest, with ``parent`` (the first
-message's text) beside ``ts``, ``permalink``, ``last_mine`` and ``replies``;
+message's text) beside ``ts``, ``permalink``, ``last_mine``, ``linked`` and ``replies``;
 null when no message links it. ``earlier`` holds the other threads, newest
 first, in the KEY form's shape. A thread is read, never written: the outcome
 is a reaction slack_post.py adds to the root the user approves.
@@ -113,6 +116,24 @@ def linked_prs(texts):
     """Every PR url the texts link, normalised to https://github.com/o/r/pull/n."""
     return {f'https://github.com/{repo}/pull/{n}'
             for text in texts for repo, n in PR_LINK.findall(text)}
+
+
+def block_urls(node):
+    """The url of each link element at or under node: a message's blocks, or one of them."""
+    if isinstance(node, list):
+        return [u for n in node for u in block_urls(n)]
+    own = [node['url']] if node.get('type') == 'link' else []
+    return own + block_urls(node.get('elements', []))
+
+
+def message_prs(message):
+    """Every PR a message links, in its text or as a link in its own blocks.
+
+    A Markdown link leaves only its label in a message's text. A reply also
+    sent to the channel carries its parent's blocks under ``root``, which are
+    not its own.
+    """
+    return linked_prs([message.get('text', '')] + block_urls(message.get('blocks', [])))
 
 
 def threads_of(matches, channel, parse_link):
@@ -199,8 +220,7 @@ def next_step(thread, lists):
 
 def plan(prs, thread):
     """new, rereview, waiting and next from the PRs and the thread."""
-    texts = [thread['parent']] + [r['text'] for r in thread['replies']] if thread else []
-    announced = linked_prs(texts)
+    announced = set(thread['linked']) if thread else set()
     last_mine = float(thread['last_mine'] or 0) if thread else 0.0
     lists = {'new': [], 'rereview': [], 'waiting': []}
     for pr in prs:
@@ -347,7 +367,7 @@ def read_thread(world, ch, key):
 
 
 def thread_messages(st, ch, ts, me):
-    """The parent's text, each reply under its author, and your last message's ts."""
+    """The parent's text, each reply under its author, the PRs linked and your last message's ts."""
     msgs = st.replies(ch, ts)
     names = {}
     def name(u):
@@ -358,7 +378,8 @@ def thread_messages(st, ch, ts, me):
                 'name': name(m.get('user')), 'text': m.get('text', '')}
                for m in msgs[1:]]
     mine = [m['ts'] for m in msgs if m.get('user') == me]
-    return {'last_mine': mine[-1] if mine else None,
+    linked = sorted(set().union(*map(message_prs, msgs)))
+    return {'last_mine': mine[-1] if mine else None, 'linked': linked,
             'parent': msgs[0].get('text', ''), 'replies': replies}
 
 
@@ -509,6 +530,16 @@ def pure_tests(t):
                         'https://github.com/a/b-c/pull/12'])
             == {'https://github.com/o/r/pull/7', 'https://github.com/a/b-c/pull/12'},
             'a Slack-wrapped http link and a bare https link both name their PR')
+    link = lambda n: {'type': 'link', 'url': f'https://github.com/o/r/pull/{n}', 'text': f'#{n}'}
+    section = lambda *els: {'type': 'rich_text_section', 'elements': [{'type': 'text', 'text': 'With '}, *els]}
+    blocks = [{'type': 'rich_text', 'elements': [
+        section(link(1)), {'type': 'rich_text_list', 'elements': [section(link(2)), section()]}]}]
+    t.check(block_urls(blocks) == ['https://github.com/o/r/pull/1', 'https://github.com/o/r/pull/2'],
+            "a link element's url is read at any depth, in a section or a list; text elements carry none")
+    broadcast = {'text': 'With #3 and https://github.com/o/r/pull/4', 'blocks': [section(link(3))],
+                 'root': {'blocks': [section(link(5))]}}
+    t.check(message_prs(broadcast) == {'https://github.com/o/r/pull/3', 'https://github.com/o/r/pull/4'},
+            "a message links the PRs in its text and in its own blocks, never those of the parent it carries")
 
     def parse(link):
         m = re.search(r'p(\d+)(?:\?thread_ts=([\d.]+))?$', link)
@@ -538,7 +569,7 @@ def pure_tests(t):
                                                     'why': '2 pending checks'}]),
             'a PR that is not ready waits, with why')
 
-    thread = {'parent': 'Team: https://github.com/o/r/pull/1', 'replies': [],
+    thread = {'linked': ['https://github.com/o/r/pull/1'], 'replies': [],
               'last_mine': str(iso_ts('2026-01-01T00:00:00Z'))}
     s = plan([pr(1), pr(2)], dict(thread))
     t.check((s['next'], s['new']) == ('reply', ['https://github.com/o/r/pull/2']),
@@ -633,8 +664,14 @@ def thread_tests(t):
     t.check(log(rec, 'jira.log') == [f'get A-1 {GLOBAL_ID}'], 'the record is read by its global id')
     only = read_thread(World(FakeSlack(['x/1.0'], [{'ts': '1.0', 'user': 'U2'}]), fake_dir()),
                        'C1', 'A-1')[0]
-    t.check((only['ts'], only['last_mine'], only['parent'], only['replies']) == ('1.0', None, '', []),
+    t.check((only['ts'], only['last_mine'], only['parent'], only['replies'], only['linked'])
+            == ('1.0', None, '', [], []),
             'a thread none of whose messages is yours has no last message of yours')
+    as_markdown = {'ts': '2.7', 'user': 'UME', 'text': 'One more: #2', 'blocks': [{'type': 'rich_text', 'elements': [
+        {'type': 'link', 'url': 'https://github.com/o/r/pull/2', 'text': '#2'}]}]}
+    thread = read_thread(World(FakeSlack(['x/2.0'], [msgs[0], as_markdown]), fake_dir()), 'C1', 'A-1')[0]
+    t.check(thread['linked'] == ['https://github.com/o/r/pull/1', 'https://github.com/o/r/pull/2'],
+            "the thread links the parent's PR and a reply's Markdown-linked one", f"{thread['linked']}")
 
 
 def state_tests(t):

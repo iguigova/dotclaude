@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""jira_remaining_decide.py — the decision jira-remaining.sh prints: the
+"""jira_remaining_decide.py — the decision jira_remaining.sh prints: the
 remaining-estimate argument for one issue and one effort, and why. That
 script's header states the rules; this file applies them.
 
@@ -7,7 +7,7 @@ Usage:
     jira_remaining_decide.py <effort> <hours-per-day> <days-per-week> < issue.json
     jira_remaining_decide.py --self-test
 
-The issue is jira-issue.sh's flat object on stdin. Prints "<arg>\\t<rendering>",
+The issue is jira_issue.sh's flat object on stdin. Prints "<arg>\\t<rendering>",
 <arg> empty when the argument must be omitted. Exit 0 decided, 2 the effort is
 not a Jira duration (named on stderr), or usage.
 """
@@ -178,7 +178,7 @@ def main(argv: list[str]) -> int:
     effort_s, hpd, dpw = argv[1], float(argv[2]), float(argv[3])
     hit = decide(json.load(sys.stdin), effort_s, hpd, dpw)
     if hit is None:
-        print(f"jira-remaining.sh: effort is not a Jira duration: {effort_s!r}", file=sys.stderr)
+        print(f"jira_remaining.sh: effort is not a Jira duration: {effort_s!r}", file=sys.stderr)
         return 2
     print(f"{hit[0]}\t{hit[1]}")
     return 0

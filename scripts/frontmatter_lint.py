@@ -9,7 +9,7 @@ block that is absent, unparseable or silently the wrong type costs the whole fil
 its routing and says nothing while doing it.
 
 Nothing else reads these blocks strictly, and that is deliberate: the census in
-skill_inventory.py reads them with a line regex so it can still describe a file
+inventory.py reads them with a line regex so it can still describe a file
 that is malformed. A lenient reader cannot be a gate, and a gate cannot be the
 census, so the two readers are separate on purpose. What they share is which
 files exist — this walks the tree with the census's own skills_in/commands_in, so
@@ -35,7 +35,7 @@ import pathlib
 import yaml
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from skill_inventory import skills_in, commands_in   # noqa: E402
+from inventory import skills_in, commands_in   # noqa: E402
 from tap import Tap   # noqa: E402
 
 REQUIRED = ("description", "argument-hint")

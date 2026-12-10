@@ -8,7 +8,7 @@ every script under scripts/ of the global tree (~/.claude) and of the
 project the working directory is in: the nearest directory at or above it
 whose .claude/ holds scripts/, so a product repo's own
 .claude/ of settings and agents does not hide the project around it. The census reads the same
-headers through skill_inventory.py, so the two never describe a script two
+headers through inventory.py, so the two never describe a script two
 ways.
 
 A script is listed when its name or header holds at least one of the words.
@@ -56,7 +56,7 @@ import tempfile
 from pathlib import Path
 
 import resolve
-import skill_inventory as si
+import inventory as si
 from tap import Tap
 
 LIMIT = 10
@@ -232,7 +232,7 @@ def self_test_fixture(root: Path) -> tuple[list[dict], Path]:
     si.write(home / "scripts/camera_report.py",
              '"""Per-camera LPR\nreport. More.\n\nReads plates."""\n')
     si.write(home / "scripts/broken.py", '"""unterminated\n')
-    si.write(project / ".claude/scripts/lambda-tail.sh",
+    si.write(project / ".claude/scripts/lambda_tail.sh",
              "#!/usr/bin/env bash\n# Tail a Lambda's log stream. Newest\n"
              "# stream first.\nset -e\n")
     si.write(project / ".claude/scripts/plates.sh",
@@ -288,8 +288,8 @@ def self_test() -> int:
         got = self_test_answers(items, project)
     want = {"ranked": [("plates.sh", ["camera", "plates"]),
                        ("camera_report.py", ["camera", "plates"])],
-            "rare": ["lambda-tail.sh", "camera_report.py", "plates.sh"],
-            "lead": ["camera_report.py", "camera_report.py", "lambda-tail.sh"],
+            "rare": ["lambda_tail.sh", "camera_report.py", "plates.sh"],
+            "lead": ["camera_report.py", "camera_report.py", "lambda_tail.sh"],
             "limit": 1, "summary": "x…", "wrapped": ["Per-camera LPR report."],
             "line": ["Tail a Lambda's log stream."],
             "broken": [], "project": True, "nested": True, "root": True,

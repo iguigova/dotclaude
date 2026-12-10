@@ -81,7 +81,7 @@ Sections, tables, code blocks, headings unrelated to the change stay byte-for-by
 
 **Always** fetch fresh, never relying on an earlier read in the session.
 
-- Confluence → `confluence-page.sh <id-or-url> --to <scratchpad>`. The path it prints is the body every later step edits and writes back.
+- Confluence → `confluence_page.sh <id-or-url> --to <scratchpad>`. The path it prints is the body every later step edits and writes back.
 - File → read it with the Read tool.
 
 ### 3. Identify everything affected
@@ -104,7 +104,7 @@ Then run `normative_lint.py <path>` and judge each hit: rewrite it, or name the 
 
 ### 5. Write back
 
-- Confluence → `confluence-safe-update.sh --from <path>`, the path step 2 printed.
+- Confluence → `confluence_safe_update.sh --from <path>`, the path step 2 printed.
 
 ### 6. Report
 

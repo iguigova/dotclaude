@@ -32,7 +32,7 @@ Two fields carry the whole point:
 
 `stale` is true when the bot's last run predates the current head, which is the
 normal state right after a push. A score read while stale describes the old
-code, so `gh-pr-bot-fetch.sh --wait` waits for it to clear before believing the number. A score
+code, so `gh_pr_bot_fetch.sh --wait` waits for it to clear before believing the number. A score
 of null with stale true means the new run has not reported yet.
 
 `outside_diff` holds the findings the bot raised on lines the diff does not

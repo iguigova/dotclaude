@@ -15,8 +15,8 @@
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)   # → ~/.claude/scripts
-# shellcheck source=flag_value.sh
-. "$here/flag_value.sh" || exit 1
+# shellcheck source=flag_lib.sh
+. "$here/flag_lib.sh" || exit 1
 # shellcheck source=gate_lib.sh
 . "$here/gate_lib.sh"
 

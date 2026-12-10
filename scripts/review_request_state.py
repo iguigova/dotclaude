@@ -8,13 +8,13 @@
 
 A ticket has one review thread, in the channel ``.claude/review_channel``
 names (project_file.sh). The ticket records it: a web link on the Jira issue
-with the global id ``slack-review-thread`` (jira-remote-link.sh). A ticket
+with the global id ``slack-review-thread`` (jira_remote_link.sh). A ticket
 with no such link is searched for in Slack: your messages in the channel that
 name KEY and start their thread. A reply naming KEY inside another thread,
 such as a standup, is not one. The newest of those threads is used, and
 ``recorded`` is false until ``send`` records it.
 
-The open PRs come from ``gh-ticket-prs.sh KEY``. A PR is ``announced`` once
+The open PRs come from ``gh_ticket_prs.sh KEY``. A PR is ``announced`` once
 any message in the thread links it, in its text or as a link in its own
 blocks, where a Markdown link keeps its url.
 
@@ -25,7 +25,7 @@ KEY prints one JSON object:
                      "linked": [url, …],
                      "replies": [{"ts", "utc", "user", "name", "text"}]},
    "earlier": [{"ts", "permalink"}, …],
-   "prs": [<gh-ticket-prs.sh object> + {"announced"}],
+   "prs": [<gh_ticket_prs.sh object> + {"announced"}],
    "new": [url, …],
    "rereview": [{"url", "reviewers": [{"login", "name", "slack"}]}, …],
    "waiting": [{"url", "why"}, …],
@@ -276,25 +276,25 @@ class World:
         return f"{self.project_line('atlassian_site').rstrip('/')}/browse/{key}"
 
     def open_prs(self, key):
-        out = self.run(self.here / 'gh-ticket-prs.sh', key)
+        out = self.run(self.here / 'gh_ticket_prs.sh', key)
         if out.returncode:
-            raise RuntimeError(out.stderr.strip() or 'gh-ticket-prs.sh failed')
+            raise RuntimeError(out.stderr.strip() or 'gh_ticket_prs.sh failed')
         return [json.loads(l) for l in out.stdout.splitlines() if l.strip()]
 
     def recorded(self, key):
         """The thread permalink the ticket records, or None."""
-        out = self.run(self.here / 'jira-remote-link.sh', 'get', key, GLOBAL_ID)
+        out = self.run(self.here / 'jira_remote_link.sh', 'get', key, GLOBAL_ID)
         if out.returncode == 3:
             return None
         if out.returncode:
-            raise RuntimeError(out.stderr.strip() or 'jira-remote-link.sh get failed')
+            raise RuntimeError(out.stderr.strip() or 'jira_remote_link.sh get failed')
         return out.stdout.strip()
 
     def record(self, key, permalink):
-        out = self.run(self.here / 'jira-remote-link.sh', 'set', key, GLOBAL_ID,
+        out = self.run(self.here / 'jira_remote_link.sh', 'set', key, GLOBAL_ID,
                        permalink, 'Review thread in Slack')
         if out.returncode:
-            raise RuntimeError(out.stderr.strip() or 'jira-remote-link.sh set failed')
+            raise RuntimeError(out.stderr.strip() or 'jira_remote_link.sh set failed')
 
     def github_name(self, login):
         out = self.run(self.gh, 'api', f'users/{login}', '--jq', '.name // ""')
@@ -502,9 +502,9 @@ def fake_dir(prs_out='', prs_rc=0, recorded=None, link_rc=None, post_rc=0, set_r
     get_rc = link_rc if link_rc is not None else (0 if recorded else 3)
     scripts = {
         'project_file.sh': f'echo {d}/$1',
-        'gh-ticket-prs.sh': f'[ "$1" = A-1 ] || exit 9\ncat {d}/prs.out\n'
+        'gh_ticket_prs.sh': f'[ "$1" = A-1 ] || exit 9\ncat {d}/prs.out\n'
                             f'[ {prs_rc} = 0 ] || {{ echo boom >&2; exit {prs_rc}; }}',
-        'jira-remote-link.sh': f'echo "$@" >> {d}/jira.log\n'
+        'jira_remote_link.sh': f'echo "$@" >> {d}/jira.log\n'
                                f'if [ "$1" = get ]; then echo {recorded or ""}; '
                                f'[ {get_rc} = 1 ] && echo jira down >&2; exit {get_rc}; fi\n'
                                f'[ {set_rc} = 0 ] || {{ echo refused >&2; exit 1; }}',
@@ -624,7 +624,7 @@ def thread_tests(t):
     d = fake_dir(json.dumps(pr(1)) + '\n\n')
     w = World(FakeSlack([], []), d, gh=d / 'gh')
     t.check(w.channel() == 'C1', 'the channel is the first line that is not a comment or blank')
-    t.check(w.open_prs('A-1') == [pr(1)], 'each line gh-ticket-prs.sh prints is one PR')
+    t.check(w.open_prs('A-1') == [pr(1)], 'each line gh_ticket_prs.sh prints is one PR')
     failures = []
     for call in (lambda: World(FakeSlack([], []), fake_dir(prs_rc=2)).open_prs('A-1'),
                  lambda: World(FakeSlack([], []), fake_dir(link_rc=1)).recorded('A-1'),

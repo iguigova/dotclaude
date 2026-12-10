@@ -186,7 +186,7 @@ def jira_issues(keys):
     if not keys:
         return []
     out = subprocess.run(
-        [script('jira-search.sh'), jql_of(keys), '--max', '100'],
+        [script('jira_search.sh'), jql_of(keys), '--max', '100'],
         capture_output=True, check=True).stdout
     return json.loads(out)
 
@@ -230,7 +230,7 @@ def message_block(match):
 
 def gather():
     for need in (channel, thread_ts, lambda: value('atlassian_site'),
-                 history_file, token_file, lambda: script('jira-search.sh')):
+                 history_file, token_file, lambda: script('jira_search.sh')):
         need()
     user = own_user()
     previous = latest_own(thread_replies(), user)
@@ -325,7 +325,7 @@ HISTORY_FIXTURE = """# Session history
 # The project's own scripts override the global ones of the same name, so
 # the fixture's fakes stand in for Jira, Slack and the session title.
 FAKES = {
-    'jira-search.sh': '[ -n "$FAKE_FAIL" ] && exit 1\n'
+    'jira_search.sh': '[ -n "$FAKE_FAIL" ] && exit 1\n'
                       'echo \'[{"key": "XYZ-1", "status": "Done", "summary": "S"}]\'\n',
     'slack_post.py': 'for f in "$@"; do :; done\n'
                      '[ "$1" = post ] && f=$3 || f=$4\n'

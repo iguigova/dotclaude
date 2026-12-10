@@ -5,7 +5,7 @@ argument-hint: "[name [--scope global|project]] [--kind skill|command|script|rul
 ---
 
 ```bash
-skill_inventory.py $ARGUMENTS
+inventory.py $ARGUMENTS
 ```
 
 ## No name — the census, facts only

@@ -2,7 +2,7 @@
 
 How the tooling is built, why each part exists, and how a part is added,
 changed or removed. The list of every item, what it does and who calls it,
-is generated on demand: `/inventory` (`scripts/skill_inventory.py`) prints
+is generated on demand: `/inventory` (`scripts/inventory.py`) prints
 the census with each script's callers under "named by", and
 `scripts/script_find.py <words>` finds a script by what its header says.
 This page names entry points only.
@@ -80,7 +80,7 @@ clone itself. `project_file.sh --clones` prints every listed clone, and
 refuses a line in another shape or a name listed twice. `project_file.sh
 --clone <name>` prints the clone's folder, and exits 1 naming the manifest
 when the name is not listed or the folder's origin is not that remote.
-`clones.sh` reports every clone through `dev_setup.sh`, and `--sync` clones
+`clones.sh` reports every clone through `clone_status.sh`, and `--sync` clones
 the missing ones. A script reaches a clone only by its name. A self-test
 reads a clone and never writes to one: `change_gate.py` links each listed
 clone into the copy it tests in.
@@ -89,7 +89,8 @@ clone into the copy it tests in.
 
 A script is one verb. Its header is its contract, `--help` prints it, and
 its `--self-test` proves it; `shell_coding_guidelines.md` states the header,
-the exit codes and the self-test.
+the exit codes and the self-test. Its name follows
+[`architecture/building.md`](architecture/building.md#names).
 
 `scripts/project_file.sh --script <name>` resolves a script: the project's
 `.claude/scripts/<name>`, else `~/.claude/scripts/<name>`, else exit 1
@@ -136,7 +137,7 @@ out.
 
 Skills call scripts by name, through the session's PATH. Scripts call
 scripts by name through `project_file.sh --script`, because a hook or the
-timer runs them with no session PATH; a sourced library such as `atlassian-auth.sh` is
+timer runs them with no session PATH; a sourced library such as `atlassian_lib.sh` is
 found the same way, and a Python script resolves through `scripts/resolve.py`,
 whose `module()` imports a Python library such as `group_run.py` the same way.
 The two resolvers are reached at `~/.claude/scripts`, and a self-test sources
@@ -239,7 +240,7 @@ list, and `selftest.sh` refuses one out of step with the hooks or the headers.
 - `echo 'Credo nudge: what is the cause, and does this address it rather than a symptom? What result would prove it wrong? Is this the simplest correct solution? Is it worth its cost?'` (UserPromptSubmit): no such script
 - `scripts/ask_gate.py` (Stop stop): a reply asks nothing in prose; a question to the user is the dialog.
 - `scripts/session_start_notes.sh` (SessionStart): SessionStart hook: say how much is in the note queue, before the session forgets to ask.
-- `scripts/session_start_last.sh` (SessionStart): SessionStart hook: show what ran while nobody was here.
+- `scripts/session_start_reports.sh` (SessionStart): SessionStart hook: show what ran while nobody was here.
 - `scripts/claude_account.sh` (SessionStart check): run a project under its own Claude Code account, sharing every piece of the tooling in ~/.claude.
 - `scripts/session_start_project.sh` (SessionStart): SessionStart hook: name the project a session resolved to, and say so when the session started where its records split.
 <!-- hooks:end -->
@@ -279,7 +280,7 @@ What a session did and learned outlives it.
   fact, skill, script, rule, setting or ticket. A SessionStart hook
   (`scripts/session_start_notes.sh`) reports the queue. A SessionEnd hook
   (`scripts/session_end_notes.sh`) places what it can unattended, and
-  `scripts/session_end_report.sh` writes `.claude/session_end.last` for the
+  `scripts/session_end_notes_report.sh` writes `.claude/session_end.last` for the
   next session.
 - **Predictions.** `journal.sh -p` records a claim and the result that would
   refute it before the check runs; `--outcome` closes it, held or refuted, in a
@@ -288,7 +289,7 @@ What a session did and learned outlives it.
   session's.
 - **Reports.** Each unattended run adds a report to the project's `.claude/`:
   `memory_check.last`, `session_end.last` or `git_sweep.last`. A SessionStart
-  hook (`scripts/session_start_last.sh`) shows each once, whole, and moves it
+  hook (`scripts/session_start_reports.sh`) shows each once, whole, and moves it
   aside. Two reports of current state, `~/.claude/memory_check.last` from the
   nightly check and `~/.claude/stray_sweep.last` from the stray sweep, are
   shown while they exist; each writer removes its own once nothing is left.
@@ -308,13 +309,13 @@ flowchart TB
   notes["/notes"] -- "lists through" --> queue
   notes -- "places a note as a fact" --> fact["memory_fact.sh"]
   start["session_start_notes.sh<br>SessionStart"] -- "reports the queue" --> queue
-  endn["session_end_notes.sh<br>SessionEnd"] -- "detaches when a note is open" --> run["session_end_run.sh"]
+  endn["session_end_notes.sh<br>SessionEnd"] -- "detaches when a note is open" --> run["session_end_notes_run.sh"]
   run -- "places unattended" --> notes
-  run --> report["session_end_report.sh"] --> sel[(".claude/session_end.last")]
+  run --> report["session_end_notes_report.sh"] --> sel[(".claude/session_end.last")]
   fact -- "writes when verify passes" --> mem
   check["memory_check.sh --all<br>04:30 timer"] -- "reruns verify, deletes a contradicted fact" --> mem
   check --> mcl[(".claude/memory_check.last")]
-  last["session_start_last.sh<br>SessionStart"] -- "shows once, moves aside" --> sel
+  last["session_start_reports.sh<br>SessionStart"] -- "shows once, moves aside" --> sel
   last -- "shows once, moves aside" --> mcl
 ```
 
@@ -337,7 +338,7 @@ flowchart TB
   A SessionStart hook says when a session runs under the wrong one.
   `claude-me`, from `shell/memcap.sh`, runs a session in any project under the
   default `~/.claude` account instead.
-- `scripts/dev_setup.sh` reports a clone's branch, its drift and its
+- `scripts/clone_status.sh` reports a clone's branch, its drift and its
   uncommitted work.
 - `scripts/git_sweep.sh`, run once a day from a SessionEnd hook
   (`scripts/session_end_sweep.sh`), removes git state that is proven finished
@@ -352,9 +353,9 @@ flowchart TB
 One script per action on an outside system. A verb that needs a site or a
 token reads it through `project_file.sh` and `secret_file.sh`:
 
-- Jira: `jira-*.sh`
-- Confluence: `confluence-*.sh`, with `atlassian-auth.sh`
-- GitHub pull requests: `gh-pr-*.sh`, `gh_pr_ref.py`, `gh-ticket-prs.sh`, `ticket_prs.py`
+- Jira: `jira_*.sh`
+- Confluence: `confluence_*.sh`, with `atlassian_lib.sh`
+- GitHub pull requests: `gh_pr_*.sh`, `gh_pr_ref.py`, `gh_ticket_prs.sh`, `ticket_prs.py`
 - Slack: `slack_post.py`, `slack_thread.py`
 - Browser logins: `playwright_login.sh`
 

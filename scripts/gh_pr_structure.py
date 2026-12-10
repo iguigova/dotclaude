@@ -63,8 +63,8 @@ downloaded the first time a file needs it. `--fetch` downloads every grammar
 the script reads, so a later run, the self-test included, needs no network.
 
 The index is gh_pr_diff_index.py's output. Its head_sha must be the PR's live
-head: the files are fetched at that head (gh-pr-file.sh) and at the merge base
-(gh-pr-file.sh --base), and an index of another commit would pair one commit's
+head: the files are fetched at that head (gh_pr_file.sh) and at the merge base
+(gh_pr_file.sh --base), and an index of another commit would pair one commit's
 diff with another's files. An added file starts at zero lines and is not
 fetched at the merge base; any other is fetched there under the index's
 old_path, so a rename is measured against the file it was. A fetch that fails,
@@ -482,10 +482,10 @@ def measurable(entry: dict) -> bool:
 # I/O — the fetch helpers own the commit and the directory.
 
 def fetch_dir(ref: str, at: "list[str]") -> "tuple[str, str]":
-    res = subprocess.run([script("gh-pr-head-dir.sh"), *at, ref],
+    res = subprocess.run([script("gh_pr_head_dir.sh"), *at, ref],
                          capture_output=True, text=True)
     if res.returncode != 0:
-        die(res.stderr.strip() or "gh-pr-head-dir.sh failed")
+        die(res.stderr.strip() or "gh_pr_head_dir.sh failed")
     sha, directory = res.stdout.strip().split("\t")
     return sha, directory
 
@@ -494,10 +494,10 @@ def fetch(ref: str, at: "list[str]", paths: "list[str]") -> None:
     """Every path asked for exists at that commit, so any miss is fatal."""
     if not paths:
         return
-    res = subprocess.run([script("gh-pr-file.sh"), *at, ref, *paths],
+    res = subprocess.run([script("gh_pr_file.sh"), *at, ref, *paths],
                          capture_output=True, text=True)
     if res.returncode != 0:
-        die(res.stderr.strip() or "gh-pr-file.sh failed")
+        die(res.stderr.strip() or "gh_pr_file.sh failed")
 
 
 def read(directory: str, path: str) -> str:
@@ -525,7 +525,7 @@ def require_old_paths(index: dict) -> None:
 def require_head(index: dict, head_sha: str) -> None:
     if index.get("head_sha") != head_sha:
         die(f"index describes {index.get('head_sha')}, the PR head is "
-            f"{head_sha}; re-run gh-pr-fetch.sh and gh_pr_diff_index.py")
+            f"{head_sha}; re-run gh_pr_fetch.sh and gh_pr_diff_index.py")
 
 
 def fetch_sides(ref: str, entries: list) -> None:
@@ -678,6 +678,7 @@ def _self_test(get_parser) -> int:
     _self_test_base_text(want)
     _self_test_measurable(want)
     _self_test_fetch_grammars(want)
+    _self_test_fetch_fails(want)
     return t.end()
 
 
@@ -805,6 +806,20 @@ def _self_test_measurable(want) -> None:
     want(not measurable(_entry("gone.py", "deleted", [], [])), "a deleted file is not measured", "deleted kept")
     want(not measurable(_entry("README.md", "modified", [], [])), "a .md file is not measured", ".md kept")
     want(measurable(_entry("app/x.rb", "modified", [], [])), "a .rb file is measured", ".rb skipped")
+
+
+def _self_test_fetch_fails(want) -> None:
+    # A fetch helper that fails with nothing on stderr is still named.
+    global script
+    real, script = script, lambda _name: shutil.which("false")
+    try:
+        for call, name in ((lambda: fetch_dir("o/r#1", []), "gh_pr_head_dir.sh"), (lambda: fetch("o/r#1", [], ["a.py"]), "gh_pr_file.sh")):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.suppress(SystemExit):
+                call()
+            want(err.getvalue() == f"{name} failed\n", f"a silent {name} failure is named", err.getvalue())
+    finally:
+        script = real
 
 
 def _self_test_fetch_grammars(want) -> None:

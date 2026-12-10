@@ -126,8 +126,8 @@
 set -euo pipefail
 
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=flag_value.sh
-. "$SCRIPTS_DIR/flag_value.sh" || exit 1
+# shellcheck source=flag_lib.sh
+. "$SCRIPTS_DIR/flag_lib.sh" || exit 1
 # shellcheck source=journal_lib.sh
 . "$SCRIPTS_DIR/journal_lib.sh"
 

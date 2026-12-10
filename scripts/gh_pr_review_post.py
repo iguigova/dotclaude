@@ -2,7 +2,7 @@
 """Post ONE batched review to a GitHub PR — verdict body + selected inline
 findings — in a single atomic call.
 
-Counterpart to gh-pr-fetch.sh: that *reads* a PR for /review:pr, this *writes*
+Counterpart to gh_pr_fetch.sh: that *reads* a PR for /review:pr, this *writes*
 the review back. Posting is NEVER automatic for /review:pr — the skill drafts
 to a file, shows it, and only runs this after the user confirms (a PR review is
 public and outward-facing). Use --dry-run to validate the payload first.

@@ -59,8 +59,8 @@
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 
-# shellcheck source=flag_value.sh
-. "$(dirname "${BASH_SOURCE[0]}")/flag_value.sh" || exit 1
+# shellcheck source=flag_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/flag_lib.sh" || exit 1
 
 EXTS='sh|py|md|json|yaml|yml'
 NL_PROJECT=""   # the run's project; --project names it, else the first file's

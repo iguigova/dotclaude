@@ -14,7 +14,7 @@ An answer says what to do, then how the thing works. Every claim in it traces to
 
 Load the `draft` skill, then read the thread as it says, and open every file it names with Read.
 
-Find the thread's ticket: the key the card carries, else `jira-search.sh '<JQL on the card's summary>'`, and the delivery ticket when a support ticket links to one.
+Find the thread's ticket: the key the card carries, else `jira_search.sh '<JQL on the card's summary>'`, and the delivery ticket when a support ticket links to one.
 
 Write down the question as the asker put it, and the setting, screen or customer it is about. A screenshot shows how the asker configured something. It is their claim, not a fact: what it shows is confirmed in §3 or is reported as unconfirmed.
 
@@ -22,7 +22,7 @@ Write down the question as the asker put it, and the setting, screen or customer
 
 The question names a UI label. The code names a column. Find the column first, then every place that reads it.
 
-- Bring the repo current: `dev_setup.sh <repo>`. If the branch it reports is behind, read `origin/<default>` with `git show origin/<default>:<path>` and `git grep <pattern> origin/<default>`, not the checkout.
+- Bring the repo current: `clone_status.sh <repo>`. If the branch it reports is behind, read `origin/<default>` with `git show origin/<default>:<path>` and `git grep <pattern> origin/<default>`, not the checkout.
 - Go from the label to the column: grep the locale files for the label's text, then the view or serializer that uses the key.
 - Find every reader of the column: `git grep -n <column> origin/<default>`, plus a grep across the project's other repositories. The answer often depends on one reader the asker never sees.
 - Trace the flow the question is about end to end, such as how a recurring plan creates its records. Name the method where the setting is read or ignored.

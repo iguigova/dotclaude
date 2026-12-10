@@ -109,7 +109,7 @@ case "$1" in --self-test) self_test ;; esac
 ```
 
 ### A Flag's Value
-> *Source: `~/.claude/scripts/flag_value.sh`, `~/.claude/scripts/flag_lint.py`, [Bash manual — Bourne Shell Builtins](https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html)*
+> *Source: `~/.claude/scripts/flag_lib.sh`, `~/.claude/scripts/flag_lint.py`, [Bash manual — Bourne Shell Builtins](https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html)*
 
 A flag that takes a value is checked by `flag_value "$@"` in its case arm, before the arm reads `$2`:
 
@@ -121,7 +121,7 @@ A flag that takes a value is checked by `flag_value "$@"` in its case arm, befor
 --review) REVIEW="${2:-}"; shift 2 ;;
 ```
 
-`shift n` fails when n "is greater than `$#`" and then shifts nothing (Bash manual), so a parsing loop over `$#` meets the same last flag forever. `flag_value.sh` states how a script sources it and the `--may-be-empty` form for a value that may be empty. `gate_flag_values` runs `flag_lint.py`, which fails a flag arm that shifts 2 without the call.
+`shift n` fails when n "is greater than `$#`" and then shifts nothing (Bash manual), so a parsing loop over `$#` meets the same last flag forever. `flag_lib.sh` states how a script sources it and the `--may-be-empty` form for a value that may be empty. `gate_flag_values` runs `flag_lint.py`, which fails a flag arm that shifts 2 without the call.
 
 ### `pipefail` and SIGPIPE
 > *Source: [BashPitfalls #60](https://mywiki.wooledge.org/BashPitfalls#pipefail), `~/.claude/scripts/git_fact.sh`, `~/.claude/scripts/gate_lib.sh` (`self_test_of`)*
@@ -245,7 +245,7 @@ local -a args=(--csv)
 tool "${args[@]}" "$file"
 ```
 
-A set of keys is an associative array, declared with `declare -A` (`~/.claude/scripts/gh-pr-guidelines.sh`, `select_guidelines`).
+A set of keys is an associative array, declared with `declare -A` (`~/.claude/scripts/gh_pr_guidelines.sh`, `select_guidelines`).
 
 ---
 
@@ -281,7 +281,7 @@ each() {  # <fn> <dir> <file…>
 ```
 
 ### Declare, Then Assign a Command's Output
-> *Source: [ShellCheck SC2155](https://www.shellcheck.net/wiki/SC2155), [BashPitfalls #27](https://mywiki.wooledge.org/BashPitfalls#local_var.3D.24.28cmd.29), `~/.claude/scripts/gh-pr-workdir.sh`*
+> *Source: [ShellCheck SC2155](https://www.shellcheck.net/wiki/SC2155), [BashPitfalls #27](https://mywiki.wooledge.org/BashPitfalls#local_var.3D.24.28cmd.29), `~/.claude/scripts/gh_pr_workdir.sh`*
 
 `local var=$(cmd)` returns `local`'s status, not `cmd`'s. SC2155: "The exit status of the command is overridden by the exit status of the creation of the local variable." The same holds for `export` and `readonly`.
 
@@ -340,7 +340,7 @@ git ls-files | while read p; do count=$((count + 1)); done
 ```
 
 ### A Loop's Status Is Its Last Iteration's
-> *Source: `~/.claude/scripts/gh-pr-grep.sh`, `~/.claude/scripts/gh-pr-guidelines.sh`*
+> *Source: `~/.claude/scripts/gh_pr_grep.sh`, `~/.claude/scripts/gh_pr_guidelines.sh`*
 
 A `while` or `for` loop exits with the status of the last command it ran. A body ending in `test && action` makes the loop fail whenever the last item fails the test, and a caller that checks the status discards everything printed before it. Filter with `|| continue`:
 
@@ -404,9 +404,9 @@ Inside a function, return the status and let the entry point decide to exit. A f
 "All error messages should go to `STDERR`" (Google). Stdout carries only the script's result — data a caller parses, or TAP under `--self-test` — so a diagnostic never reads as an answer. A message starts with the script's name: `echo "git_fact: $path is not at $ref" >&2`.
 
 ### Trap ERR Only to Change the Code
-> *Source: `~/.claude/scripts/gh-pr-grep.sh`, [Bash manual — Bourne Shell Builtins](https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html)*
+> *Source: `~/.claude/scripts/gh_pr_grep.sh`, [Bash manual — Bourne Shell Builtins](https://www.gnu.org/software/bash/manual/html_node/Bourne-Shell-Builtins.html)*
 
-An `ERR` trap runs "each time a command's failure would cause the shell to exit when the -e option is enabled" (`help trap`), so it shares `-e`'s blind spots. Use it only to map an unexpected failure to the script's own code, as `gh-pr-grep.sh` does with `trap 'exit 2' ERR` so a crash never reads as a clean miss.
+An `ERR` trap runs "each time a command's failure would cause the shell to exit when the -e option is enabled" (`help trap`), so it shares `-e`'s blind spots. Use it only to map an unexpected failure to the script's own code, as `gh_pr_grep.sh` does with `trap 'exit 2' ERR` so a crash never reads as a clean miss.
 
 ---
 
@@ -531,4 +531,4 @@ This guide is compiled from these sources:
 7. **[BashFAQ/105](https://mywiki.wooledge.org/BashFAQ/105)** — why `set -e` does not do what is expected
 8. **[BashPitfalls](https://mywiki.wooledge.org/BashPitfalls)** — the common mistakes, numbered
 9. **[lizard](https://github.com/terryyin/lizard)** — the complexity counter `change_gate.py` runs, and its language list
-10. **House sources** — `~/.claude/scripts/tap.sh`, `gate_lib.sh`, `selftest.sh`, `change_gate.py`, `git_fact.sh`, `gh-pr-workdir.sh`, `gh-pr-grep.sh`, `script_find.py`
+10. **House sources** — `~/.claude/scripts/tap.sh`, `gate_lib.sh`, `selftest.sh`, `change_gate.py`, `git_fact.sh`, `gh_pr_workdir.sh`, `gh_pr_grep.sh`, `script_find.py`

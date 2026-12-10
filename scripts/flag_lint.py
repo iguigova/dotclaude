@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail a shell flag that takes a value without flag_value.sh's check.
+"""Fail a shell flag that takes a value without flag_lib.sh's check.
 
     flag_lint.py FILE ...
     flag_lint.py --self-test
@@ -7,7 +7,7 @@
 A case arm for a flag, such as `--review) REVIEW="$2"; shift 2 ;;`, shifts 2
 to take the flag and its value. When the flag is the last word, `shift 2`
 fails and shifts nothing, so the parsing loop meets the same flag forever, or
-under -u the arm dies on an unbound $2. flag_value.sh holds the one check, so
+under -u the arm dies on an unbound $2. flag_lib.sh holds the one check, so
 every such arm calls `flag_value "$@"` (or `flag_value --may-be-empty "$@"`)
 before it reads $2.
 

@@ -49,7 +49,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from skill_inventory import skills_in, commands_in   # noqa: E402
+from inventory import skills_in, commands_in   # noqa: E402
 from tap import Tap   # noqa: E402
 
 # https://code.claude.com/docs/en/permissions, "Read-only commands". git is

@@ -7,7 +7,7 @@
 #     (--thread <ts> | --edit-reply <ts>) [--edit-comment <id>]
 #   thread_answer.sh --self-test
 #
-# <comment.wiki> is the body jira-comment.sh takes. <reply.md> is the Markdown
+# <comment.wiki> is the body jira_comment.sh takes. <reply.md> is the Markdown
 # slack_post.py takes, and holds {{comment_url}} where the link to the comment
 # goes: a reply without it is refused, so the thread never carries an answer
 # the ticket does not. The comment is posted first, because the reply needs its
@@ -30,8 +30,8 @@ set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 
 PF="$HOME/.claude/scripts/project_file.sh"
-# shellcheck source=flag_value.sh
-. "$(dirname "${BASH_SOURCE[0]}")/flag_value.sh" || exit 1
+# shellcheck source=flag_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/flag_lib.sh" || exit 1
 
 TOKEN='{{comment_url}}'
 PLACEHOLDER='(the comment link, known once it is posted)'
@@ -82,10 +82,10 @@ post_comment() {
   local -a args=()
   [[ "$DRY" -eq 0 ]] || args+=(--dry-run)
   [[ -z "$EDIT_COMMENT" ]] || args+=(--edit "$EDIT_COMMENT")
-  "$("$PF" --script jira-comment.sh)" "${args[@]}" "$TICKET" "$COMMENT_FILE"
+  "$("$PF" --script jira_comment.sh)" "${args[@]}" "$TICKET" "$COMMENT_FILE"
 }
 
-# comment_url — the link to the comment jira-comment.sh's JSON describes.
+# comment_url — the link to the comment jira_comment.sh's JSON describes.
 comment_url() {  # <comment-json>
   local self id
   self=$(jq -er .self <<<"$1") || return 1
@@ -175,14 +175,14 @@ if [[ "${1:-}" == --self-test ]]; then
   mkdir "$sfx/tmp"
   # jira_locks_tmp — a Jira writer that, as it runs, makes the script's scratch folder read-only.
   jira_locks_tmp() {
-    printf '#!/usr/bin/env bash\necho "jira-comment.sh $*" >> %q\nchmod a-w %q/tmp.*\nprintf %%s %q\n' \
-      "$sfx/calls" "$sfx/tmp" "$jira_json" > "$sfx/.claude/scripts/jira-comment.sh"
-    chmod +x "$sfx/.claude/scripts/jira-comment.sh"
+    printf '#!/usr/bin/env bash\necho "jira_comment.sh $*" >> %q\nchmod a-w %q/tmp.*\nprintf %%s %q\n' \
+      "$sfx/calls" "$sfx/tmp" "$jira_json" > "$sfx/.claude/scripts/jira_comment.sh"
+    chmod +x "$sfx/.claude/scripts/jira_comment.sh"
   }
-  stub jira-comment.sh 0 "$jira_json"; slack_stub 0
+  stub jira_comment.sh 0 "$jira_json"; slack_stub 0
 
   tap_like "the comment is posted, then the reply in the thread" "$(go)" \
-    "0 jira-comment.sh XYZ-9 c.wiki|slack_post.py post C1 * --thread 1.2"
+    "0 jira_comment.sh XYZ-9 c.wiki|slack_post.py post C1 * --thread 1.2"
   tap_is "the reply carries the comment's link" "$(cat "$sfx/seen")" \
     "short summary, details at https://x.atlassian.net/browse/XYZ-9?focusedCommentId=77"
   tap_is "stdout names the comment and the reply" "$(cat "$sfx/out")" \
@@ -191,9 +191,9 @@ reply: https://slack/p1"
 
   tap_like "an edit replaces the comment and the reply in place" \
     "$(run XYZ-9 c.wiki C1 r.md --edit-reply 1.9 --edit-comment 77)" \
-    "0 jira-comment.sh --edit 77 XYZ-9 c.wiki|slack_post.py edit C1 1.9 *"
+    "0 jira_comment.sh --edit 77 XYZ-9 c.wiki|slack_post.py edit C1 1.9 *"
   tap_like "a dry run is passed to both writers" "$(go --dry-run)" \
-    "0 jira-comment.sh --dry-run XYZ-9 c.wiki|slack_post.py post C1 * --thread 1.2 --dry-run"
+    "0 jira_comment.sh --dry-run XYZ-9 c.wiki|slack_post.py post C1 * --thread 1.2 --dry-run"
   tap_like "a dry run shows a placeholder where the link goes" "$(cat "$sfx/seen")" \
     "short summary, details at (the comment link*"
 
@@ -204,14 +204,14 @@ reply: https://slack/p1"
   tap_is "an unreadable comment is refused before anything is sent" \
     "$(run XYZ-9 absent.wiki C1 r.md --thread 1.2)" "1 "
 
-  stub jira-comment.sh 1
-  tap_is "a comment that was not posted sends nothing to Slack" "$(go)" "1 jira-comment.sh XYZ-9 c.wiki"
+  stub jira_comment.sh 1
+  tap_is "a comment that was not posted sends nothing to Slack" "$(go)" "1 jira_comment.sh XYZ-9 c.wiki"
   tap_like "and says so" "$(cat "$sfx/err")" "*the comment was not posted; nothing went to Slack*"
-  stub jira-comment.sh 0 '{"self":"https://x.atlassian.net/rest/api/2/issue/9/comment/77"}'
-  tap_like "a comment with no id sends nothing to Slack" "$(go)" "1 jira-comment.sh XYZ-9 c.wiki"
-  stub jira-comment.sh 0 'not json'
-  tap_like "a comment whose link cannot be read sends nothing to Slack" "$(go)" "1 jira-comment.sh XYZ-9 c.wiki"
-  stub jira-comment.sh 0 "$jira_json"; slack_stub 1
+  stub jira_comment.sh 0 '{"self":"https://x.atlassian.net/rest/api/2/issue/9/comment/77"}'
+  tap_like "a comment with no id sends nothing to Slack" "$(go)" "1 jira_comment.sh XYZ-9 c.wiki"
+  stub jira_comment.sh 0 'not json'
+  tap_like "a comment whose link cannot be read sends nothing to Slack" "$(go)" "1 jira_comment.sh XYZ-9 c.wiki"
+  stub jira_comment.sh 0 "$jira_json"; slack_stub 1
   tap_like "a failed reply says the comment is posted, with its link" "$(go)" "1 *slack_post.py post*"
   tap_like "and names the comment" "$(cat "$sfx/err")" "*the comment is posted at https://x.atlassian.net/browse/XYZ-9?focusedCommentId=77; the reply was not*"
   tap_is "and prints no reply on stdout" "$(cat "$sfx/out")" ""
@@ -229,9 +229,9 @@ reply: https://slack/p1"
   if [[ "$(id -u)" -eq 0 ]]; then
     tap_skip "a reply that cannot be written is never posted" "root writes to a read-only folder"
   else
-    tap_like "a reply that cannot be written is never posted" "$(TMPDIR="$sfx/tmp" go)" "1 jira-comment.sh XYZ-9 c.wiki"
+    tap_like "a reply that cannot be written is never posted" "$(TMPDIR="$sfx/tmp" go)" "1 jira_comment.sh XYZ-9 c.wiki"
   fi
-  stub jira-comment.sh 0 "$jira_json"
+  stub jira_comment.sh 0 "$jira_json"
 
   tap_is "no way to say which message is the reply's is a usage error" \
     "$(run XYZ-9 c.wiki C1 r.md)" "2 "

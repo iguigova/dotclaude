@@ -34,7 +34,7 @@ its PRs change. Last, every commit, in the same orgs, whose message names
 the key.
 
 --open prints only the URLs of the open PRs that name the key, oldest
-first, one a line: the list gh-ticket-prs.sh judges for review readiness.
+first, one a line: the list gh_ticket_prs.sh judges for review readiness.
 
   ticket_prs.py ABC-123 > evidence/prs.md
   ticket_prs.py ABC-123 --since 2026-09-25 \\
@@ -178,7 +178,7 @@ def newest_runs(nodes):
 
 
 # What a check's newest run answers when it has not failed: anything else is
-# a failure, as gh-ticket-prs.sh and gh-pr-fetch.sh count it. A check run with
+# a failure, as gh_ticket_prs.sh and gh_pr_fetch.sh count it. A check run with
 # no conclusion has not finished.
 PASSED = ('SUCCESS', 'SKIPPED', 'NEUTRAL')
 PENDING = ('PENDING', 'EXPECTED')

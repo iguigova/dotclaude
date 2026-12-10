@@ -148,7 +148,7 @@
           },
           {
             "type": "command",
-            "command": "$HOME/.claude/scripts/session_start_last.sh"
+            "command": "$HOME/.claude/scripts/session_start_reports.sh"
           },
           {
             "type": "command",

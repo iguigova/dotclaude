@@ -4,7 +4,7 @@
 # A project lists its clones in .claude/clones, which `project_file.sh
 # --clones` reads; the project is the one $PWD lies in.
 #
-#   (none)       report each clone through dev_setup.sh, which fetches first;
+#   (none)       report each clone through clone_status.sh, which fetches first;
 #                --dry-run reports from local refs. A clone that is missing,
 #                or whose origin is not its listed remote, is named.
 #   --add <path> [<name>]
@@ -77,7 +77,7 @@ report() {  # [--dry-run]
     echo "== $name"
     if [[ ! -d "$dir" ]]; then echo "missing: $dir; clones.sh --sync clones it"; st=1; continue; fi
     "$PF" --clone "$name" >/dev/null || { st=1; continue; }
-    "$("$PF" --script dev_setup.sh)" "$dir" "$@" || st=1
+    "$("$PF" --script clone_status.sh)" "$dir" "$@" || st=1
   done 3<<<"$all"
   return "$st"
 }

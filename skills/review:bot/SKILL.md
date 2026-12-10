@@ -22,7 +22,7 @@ Each is fixed, declined with a reason, or shown to be already handled; each gets
 ## 1. Start, and fetch the bot's findings
 
 ```bash
-gh-pr-start.sh [<pr-ref>] --suffix BOT
+gh_pr_start.sh [<pr-ref>] --suffix BOT
 ```
 
 Show what it prints; its `pr:` URL is `<pr-ref>` below.
@@ -30,21 +30,21 @@ Show what it prints; its `pr:` URL is `<pr-ref>` below.
 Under plan mode, pass `--no-name`; its header states when else.
 
 ```bash
-gh-pr-bot-fetch.sh <pr-ref> [bot-login-substr …]
+gh_pr_bot_fetch.sh <pr-ref> [bot-login-substr …]
 ```
 
-Show what it prints. It writes `$D/bot.json` and `$D/score.json` beside `$D/pr.json`, `$D` being the directory `gh-pr-workdir.sh <pr-ref>` prints; `gh_pr_bot_comments.py --help` and `gh_pr_bot_score.py --help` state their JSON. Pass a login substring, such as `greptile`, only when the user names one bot. A non-zero exit means neither file was written: stop, and say why.
+Show what it prints. It writes `$D/bot.json` and `$D/score.json` beside `$D/pr.json`, `$D` being the directory `gh_pr_workdir.sh <pr-ref>` prints; `gh_pr_bot_comments.py --help` and `gh_pr_bot_score.py --help` state their JSON. Pass a login substring, such as `greptile`, only when the user names one bot. A non-zero exit means neither file was written: stop, and say why.
 
 ## 2. Read the gates
 
 Read the gate before the threads, because a red one often *is* the ask. Each step recomputes `$D`:
 
 ```bash
-D=$(gh-pr-workdir.sh <pr-ref>)
+D=$(gh_pr_workdir.sh <pr-ref>)
 jq -c '.gate' "$D/pr.json"
 ```
 
-`gh-pr-fetch.sh --help` states `.gate`.
+`gh_pr_fetch.sh --help` states `.gate`.
 
 **Every red gate is in scope.** Treat a failing check exactly as you would a P0 thread: diagnose it, fix it or decline it with a reason, and report the outcome.
 
@@ -55,7 +55,7 @@ For each failing check:
 - **Separate what this PR broke from what was already broken.** A cloud checker typically blames a PR only for issues it *introduces*, while running the same tool locally flags every file the diff touches. The two counts disagree, and the local one is the overcount. Settle it by measuring: fetch each flagged file at the merge base and run the same tool on it.
 
   ```bash
-  gh-pr-file.sh --base <pr-ref> <path> [<path>...]
+  gh_pr_file.sh --base <pr-ref> <path> [<path>...]
   ```
 
   It prints where each file landed, under `$D/base/`; run the tool on those. A file clean at the base and dirty now is yours. A file dirty at the base is pre-existing: leave it, and say in the reply that you did and why. A file the helper reports not found at the merge base is one the PR added, so everything in it is yours. Compare the two runs by exit status and error output, never by counting lines of stdout: a run that refused its arguments prints a usage error, which a count reads as zero issues.
@@ -67,10 +67,10 @@ For each failing check:
 The fix must land on the PR's head branch. Find where that branch is checked out:
 
 ```bash
-gh-pr-local-tree.sh <pr-ref>
+gh_pr_local_tree.sh <pr-ref>
 ```
 
-It finds the clone whose `origin` is the PR's repo, under the project (`gh-pr-local-tree.sh --help` states where it looks), and checks that clone's branch. Every edit, test and commit for this PR happens in the directory it prints. Act on its exit:
+It finds the clone whose `origin` is the PR's repo, under the project (`gh_pr_local_tree.sh --help` states where it looks), and checks that clone's branch. Every edit, test and commit for this PR happens in the directory it prints. Act on its exit:
 
 - **0** — the printed clone is on the head branch at the PR's head commit. Work there.
 - **5** — the printed clone is on the branch but not at the head commit. Fetch, and pull if it is behind, before editing; if it carries local commits, ask.
@@ -129,7 +129,7 @@ The gate must pass, and each §2 failure must be resolved locally **before** you
 Load the `draft` skill with the Skill tool before writing the first reply. Write each reply body to a file in the PR's working directory, so the drafts stay keyed to the PR, then post it:
 
 ```bash
-D=$(gh-pr-workdir.sh <pr-ref>)
+D=$(gh_pr_workdir.sh <pr-ref>)
 
 # An inline thread: the reply nests under the thread's top-level comment.
 gh_pr_reply.py <pr-ref> --thread <thread-id> "$D/reply-<thread-id>.md"
@@ -166,8 +166,8 @@ Commit the fixes in ticket-first house style (`XYZ-1234: <summary>`), one messag
 Once the new head is on GitHub, fetch again everything §2 and §4 read, since the files §1 wrote describe the old code:
 
 ```bash
-gh-pr-bot-fetch.sh <pr-ref> --wait [bot-login-substr …] &&
-gh-pr-start.sh <pr-ref> --no-name
+gh_pr_bot_fetch.sh <pr-ref> --wait [bot-login-substr …] &&
+gh_pr_start.sh <pr-ref> --no-name
 ```
 
 Show what it prints, and act on it:
@@ -196,7 +196,7 @@ journal.sh -t "<TICKET> PR #<n> — address bot review (<repo>)" --via /review:b
 - Re-assert the session title, so the ticket is the last record written:
 
 ```bash
-gh-pr-name-session.sh <pr-ref> BOT
+gh_pr_name_session.sh <pr-ref> BOT
 ```
 
 Show the line it prints.

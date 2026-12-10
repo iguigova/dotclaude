@@ -29,7 +29,7 @@ Fetch first (`git fetch origin`) and read the repo's default branch, never a sta
 - **When the fix shipped.** Run `gh pr view <N> -R <org>/<repo> --json createdAt,mergedAt,mergedBy,reviews` for each PR. Take deploy times from the ticket's comments or from the function's last-modified time.
 - **How many are affected today.** Re-measure the affected population on the day you write, with the ticket's measurement script if it has one. "Heals on next use" is a claim, and only a count taken today shows whether anyone has healed. State the date and source beside every count. Write "not measured" where nothing was.
 - **Earlier follow-ups.** For each follow-up the originating incident listed, check the default branch today and cite `file:line` for what is still open. Search Jira to see whether each follow-up was ever filed.
-- **People.** Take every name from a system of record: `atlassian-auth.sh` plus `/rest/api/2/user/search?query=`, or `gh api users/<login> --jq .name`. Never infer a name from a login.
+- **People.** Take every name from a system of record: `atlassian_lib.sh` plus `/rest/api/2/user/search?query=`, or `gh api users/<login> --jq .name`. Never infer a name from a login.
 
 ## 3. Write
 
@@ -86,4 +86,4 @@ If it stops after creating the page, the page exists: fix it as in §6 and do no
 
 ## 6. Correcting a published report
 
-Fetch the live page with `confluence-page.sh <id> --to <scratchpad>`, because someone may have edited it. Change only what is wrong, with targeted `Edit` calls on the file it prints, and write it back with `confluence-safe-update.sh --from <that file>`. The ticket comment links to the page, not to a version, and stays as it is.
+Fetch the live page with `confluence_page.sh <id> --to <scratchpad>`, because someone may have edited it. Change only what is wrong, with targeted `Edit` calls on the file it prints, and write it back with `confluence_safe_update.sh --from <that file>`. The ticket comment links to the page, not to a version, and stays as it is.

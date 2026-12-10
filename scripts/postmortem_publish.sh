@@ -12,7 +12,7 @@
 #
 # Three steps, each gated on the one before:
 #   1. create the page under the project's post-mortem parent page
-#      (confluence-create.sh, which refuses an empty, malformed or
+#      (confluence_create.sh, which refuses an empty, malformed or
 #      already-used title)
 #   2. read the page back as rendered and require every report section,
 #      so a macro that failed to render is caught before anyone is told
@@ -40,8 +40,8 @@ case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, "
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PF="$HOME/.claude/scripts/project_file.sh"
-# shellcheck source=flag_value.sh
-. "$HERE/flag_value.sh" || exit 1
+# shellcheck source=flag_lib.sh
+. "$HERE/flag_lib.sh" || exit 1
 TEMPLATE="${HERE}/../skills/postmortem/template.storage.html"
 [[ -r "$TEMPLATE" ]] || { echo "Template not found: $TEMPLATE" >&2; exit 1; }
 
@@ -155,7 +155,7 @@ self_test_e2e() {
   echo 77001 > "$fx/p/.claude/postmortem_parent"
   cd "$fx/p" || return 2
 
-  cat > "$fx/p/.claude/helpers/confluence-create.sh" <<'STUB'
+  cat > "$fx/p/.claude/helpers/confluence_create.sh" <<'STUB'
 #!/usr/bin/env bash
 # Stub: records the call, and on a real run prints the id and URL the caller parses.
 for a in "$@"; do [[ "$a" == --dry-run ]] && { echo "DRY: would create"; exit 0; }; done
@@ -163,16 +163,16 @@ echo "$*" >> "$PM_CREATED"
 echo 90001
 echo https://example.invalid/wiki/pages/90001
 STUB
-  cat > "$fx/p/.claude/helpers/jira-comment.sh" <<'STUB'
+  cat > "$fx/p/.claude/helpers/jira_comment.sh" <<'STUB'
 #!/usr/bin/env bash
 cat > "$PM_COMMENT_BODY"
 cat "$PM_COMMENT_RESP"
 STUB
-  cat > "$fx/p/.claude/helpers/atlassian-auth.sh" <<'STUB'
+  cat > "$fx/p/.claude/helpers/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid
 atlassian_curl() { jq -n --rawfile v "$PM_RENDERED" '{body:{view:{value:$v}}}'; }
 STUB
-  chmod +x "$fx/p/.claude/helpers/confluence-create.sh" "$fx/p/.claude/helpers/jira-comment.sh"
+  chmod +x "$fx/p/.claude/helpers/confluence_create.sh" "$fx/p/.claude/helpers/jira_comment.sh"
   mv "$fx/p/.claude/helpers" "$fx/p/.claude/scripts"
   export PM_CREATED="$fx/created" PM_COMMENT_BODY="$fx/comment.wiki" \
          PM_COMMENT_RESP="$fx/comment.json" PM_RENDERED="$fx/rendered.html"
@@ -270,9 +270,9 @@ if [[ -z "$TICKET" || -z "$TITLE" || ! -r "$BODY" ]]; then
 fi
 
 PARENT=$("$PF" --value postmortem_parent)
-CREATE=$("$PF" --script confluence-create.sh)
-AUTH=$("$PF" --script atlassian-auth.sh)
-COMMENT=$("$PF" --script jira-comment.sh)
+CREATE=$("$PF" --script confluence_create.sh)
+AUTH=$("$PF" --script atlassian_lib.sh)
+COMMENT=$("$PF" --script jira_comment.sh)
 
 title_matches "$TICKET" "$TITLE" \
   || { echo "Title must start with \"${TICKET}: \"" >&2; exit 1; }
@@ -294,7 +294,7 @@ CREATED=$("$CREATE" --parent "$PARENT" --title "$TITLE" "$BODY")
 PAGE_ID=$(sed -n 1p <<<"$CREATED")
 PAGE_URL=$(sed -n 2p <<<"$CREATED")
 
-# shellcheck source=atlassian-auth.sh
+# shellcheck source=atlassian_lib.sh
 source "$AUTH"
 VIEW=$(mktemp)
 trap 'rm -f "$VIEW"' EXIT

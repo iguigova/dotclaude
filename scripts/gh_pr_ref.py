@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The one parser for a PR reference, shared by every gh-pr-* helper.
+"""The one parser for a PR reference, shared by every gh_pr_* helper.
 
 A PR reference is one of:
     https://github.com/Org/repo/pull/123
@@ -7,7 +7,7 @@ A PR reference is one of:
     #123                 (owner/repo inferred from the CWD git remote 'origin')
 
 A session that has already been named after a PR carries the fourth form in its
-own title: `gh-pr-name-session.sh` writes `<TICKET> PR <PR URL>` for /review:pr
+own title: `gh_pr_name_session.sh` writes `<TICKET> PR <PR URL>` for /review:pr
 and `<TICKET> BOT <PR URL>` for /review:bot, so a review
 resumed or re-run without an argument recovers its PR from the transcript
 instead of asking. `--from-session` is that lookup.
@@ -112,7 +112,7 @@ def session_ref() -> str:
     """The PR URL this session was named after, e.g. from `ABC-90810 PR <url>`.
 
     A session title is the last `custom-title` record in the transcript, which
-    is what session_rename.sh appends and gh-pr-name-session.sh fills with the
+    is what session_rename.sh appends and gh_pr_name_session.sh fills with the
     PR URL. This reads back the most recent title that carries a URL: a later
     rename that drops it (a hand-written title, another skill's) hides the PR
     from the header but does not erase it from the session's history.

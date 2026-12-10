@@ -31,7 +31,7 @@
 # than any real run. Detaching is what lets the run outlive the session that
 # triggered it.
 #
-# session_end_run.sh is the detached half: it holds the lock, runs the placer, and
+# session_end_notes_run.sh is the detached half: it holds the lock, runs the placer, and
 # reports. The placer commits its own work through tooling_commit.sh, as /notes
 # requires of every run.
 #
@@ -100,13 +100,13 @@ decide() {
 
 
 # start_run PREFIX CMD… — detach the run. Everything it then does lives in
-# session_end_run.sh, which holds the lock, runs CMD and reports.
+# session_end_notes_run.sh, which holds the lock, runs CMD and reports.
 # It is a file rather than a string passed to `bash -c` because a string cannot be
 # read, linted or self-tested, which is how its first version came to redirect a
 # whole run's output into a file named after a flag.
 start_run() {
   "$SCRIPTS_DIR/detach.sh" -p "MemoryMax=$RUN_MEMORY" -p "RuntimeMaxSec=$((RUN_LIMIT + 300))" \
-    "$SCRIPTS_DIR/session_end_run.sh" \
+    "$SCRIPTS_DIR/session_end_notes_run.sh" \
     "$LOCK" "$LOG" "$CWD" "$1" "${@:2}"
 }
 

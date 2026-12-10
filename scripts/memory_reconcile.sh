@@ -20,8 +20,8 @@
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=flag_value.sh
-. "$SCRIPTS_DIR/flag_value.sh" || exit 1
+# shellcheck source=flag_lib.sh
+. "$SCRIPTS_DIR/flag_lib.sh" || exit 1
 # shellcheck source=./memory_lib.sh
 . "$SCRIPTS_DIR/memory_lib.sh"
 

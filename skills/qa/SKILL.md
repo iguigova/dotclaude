@@ -15,7 +15,7 @@ The evidence numbers its tests to match the instructions one for one. When the p
 
 ## 1. Read what is being tested
 
-- Find the PRs from the ticket's comments, or with `gh-ticket-prs.sh <KEY>`. For each one, read the diff at its current head, not the version you remember. A PR can move while you work: another session may push review fixes. Record each head SHA now, and read the commit bodies of anything newer.
+- Find the PRs from the ticket's comments, or with `gh_ticket_prs.sh <KEY>`. For each one, read the diff at its current head, not the version you remember. A PR can move while you work: another session may push review fixes. Record each head SHA now, and read the commit bodies of anything newer.
 - Say the mechanism to yourself: what the user does, what the code does in response, and what changed. The tests exercise that path. They do not exercise the diff line by line.
 - List what the environment **cannot** show before writing any step: a branch that only splits in production, a second region the environment does not run. A limit like that goes under *Notes* in the instructions and under *Not covered* in the evidence, together with who checks it after release.
 
@@ -42,7 +42,7 @@ Both comments, these instructions and the evidence, are written with the `normat
 Post the comment:
 
 ```bash
-jira-comment.sh <KEY> <file.wiki>
+jira_comment.sh <KEY> <file.wiki>
 ```
 
 ## 4. Run every step yourself
@@ -52,7 +52,7 @@ jira-comment.sh <KEY> <file.wiki>
 - **API steps.** Make each call with `curl` against the environment and quote the status and the response fields in *Observed*.
 - **Browser steps.** Drive them with Playwright, saving each screenshot in the folder the Playwright server is allowed to write to. Read the page with `browser_evaluate` so the evidence quotes text and `href` values exactly.
 - **When a result differs from the instructions:**
-  - The instructions were wrong: correct them. If no one has acted on the comment yet, edit it in place (`jira-comment.sh --edit <id> <KEY> <file.wiki>`) and rerun. Otherwise post a correction.
+  - The instructions were wrong: correct them. If no one has acted on the comment yet, edit it in place (`jira_comment.sh --edit <id> <KEY> <file.wiki>`) and rerun. Otherwise post a correction.
   - The product misbehaved: decide whether the fix caused it. Read the same code on the default branch. If it is there too, the problem existed before the fix. Record it in the evidence. Do not fail the fix for it.
 
 ## 5. Post the evidence
@@ -60,13 +60,13 @@ jira-comment.sh <KEY> <file.wiki>
 Attach the screenshots first, since a comment can only embed an attachment that already exists:
 
 ```bash
-jira-attach.sh <KEY> <shot>.png …
+jira_attach.sh <KEY> <shot>.png …
 ```
 
 Then post the evidence comment as a reply to the instructions:
 
 ```bash
-jira-comment.sh --reply <instructions-id> <KEY> <file.wiki>
+jira_comment.sh --reply <instructions-id> <KEY> <file.wiki>
 ```
 
 - **What was tested.** Each PR, with its SHA and the environment running it, the date and UTC time window, the fixture ids, and the invitees.

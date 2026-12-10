@@ -26,7 +26,7 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 - Run §1 in full, except the post-mortem question, which waits until the answer names a cause.
 - Answer in place of §2–§4, told, written and posted as `/review:thread` §4–§7 say. A ticket with no thread gets the comment alone.
 - An answer that has not found the cause names what the data rules out, what no source read can see, and who holds a source that can. Ask that person for it with the `input` moment (§Throughout).
-- A fix the answer calls for is a ticket of its own, created through `jira-create.sh` and linked to this one, and worked with its own `/ticket`.
+- A fix the answer calls for is a ticket of its own, created through `jira_create.sh` and linked to this one, and worked with its own `/ticket`.
 - Close with §5.
 
 ## 1. Understand
@@ -34,8 +34,8 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 - Read the ticket record: `postmortem_evidence.py <KEY> --out <scratchpad>/evidence` writes the ticket, its threads, linked issues and history, every Slack thread they link, and the ticket's attachments. Match each record an attachment holds against our own data.
 - Check the ticket against the project's Definition of Ready: `jira_dor.py <KEY>`. Show its output as printed. A ticket that fails it goes back to the reporter for completion. When an item fails:
   - Draft a comment that mentions the reporter (`[~accountid:<id>]`) and lists each failed item with its evidence, and each `judge` item you cannot settle from the record.
-  - Ask the user whether to return the ticket with that comment, or go ahead without. Post it with `jira-comment.sh` only on a yes. When the user goes ahead, the `started` comment (§Throughout) says which items are missing and why work began anyway.
-  - When the team completes the ticket itself, start the description from `jira_dor.py <KEY> --skeleton`, write it with `jira-description.sh`, and run the check again.
+  - Ask the user whether to return the ticket with that comment, or go ahead without. Post it with `jira_comment.sh` only on a yes. When the user goes ahead, the `started` comment (§Throughout) says which items are missing and why work began anyway.
+  - When the team completes the ticket itself, start the description from `jira_dor.py <KEY> --skeleton`, write it with `jira_description.sh`, and run the check again.
 - Trace the mechanism in code, then measure it in production. Ask before reading each production source, keep raw data in the scratchpad, and publish counts only. Each source's reader: `script_find.py --sources`. A source whose reader exits 75 is reported as unread, never as a measurement.
 - Read where the code stands: `ticket_prs.py <KEY> --since <created> --path <org/repo:file>…`, one `--path` per file the mechanism runs through.
 - For each change found shipped, confirm it is deployed (`deploy_status.py <org/repo> --contains <sha>`; its `--help` names where each platform records a deploy), and measure its effect before counting it as done. First count the runs of the path it changed since the deploy: a symptom that stopped on a path that has not run is not a fix shown to work.
@@ -48,15 +48,15 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 - List every caller, in every repo, of anything the change touches.
 - Read every side effect (money, a message, a write) in code before it drives a decision.
 - Offer the options with one recommendation.
-- Record the decisions on every ticket they affect, and send deviations to the reporter: `jira-comment.sh`, `jira-link.sh`, and `jira-create.sh` for split-off work.
+- Record the decisions on every ticket they affect, and send deviations to the reporter: `jira_comment.sh`, `jira_link.sh`, and `jira_create.sh` for split-off work.
 
 ## 3. Build
 
 - When an open PR touches the same code, branch from its head, say so on its ticket, and retarget after it merges.
 - When the change spans PRs in several repos, post the merge order on the ticket. Name each step between merges, such as a package tag the next PR must pin, and open a note for each.
 - Pass the gate: `ci_gate.py <repo>`.
-- When the PRs are open for review: `jira-progress.sh <KEY> review --pr <url>…` (§Throughout).
-- Review, once the PR settles (`gh-pr-bot-fetch.sh --wait` exits 0 and `.gate.checks.pending` is empty in what `gh-pr-fetch.sh` writes): `/review:pr` on every PR, the author's own included, then `/review:bot` to answer the bot and that review together. On a colleague's PR, `/review:pr` alone.
+- When the PRs are open for review: `jira_progress.sh <KEY> review --pr <url>…` (§Throughout).
+- Review, once the PR settles (`gh_pr_bot_fetch.sh --wait` exits 0 and `.gate.checks.pending` is empty in what `gh_pr_fetch.sh` writes): `/review:pr` on every PR, the author's own included, then `/review:bot` to answer the bot and that review together. On a colleague's PR, `/review:pr` alone.
 - Once `/review:bot` has answered a colleague's review: `/review:ping <KEY>` asks them, in the ticket's thread, to take another look.
 
 ## 4. Test
@@ -69,13 +69,13 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 
 The cycle ends when nothing it created is left without an owner.
 
-- Place every open note on the ticket: `/notes <KEY>`. Work still owed, a check due on a later date among it, becomes a ticket through `jira-create.sh`, with the date in it.
+- Place every open note on the ticket: `/notes <KEY>`. Work still owed, a check due on a later date among it, becomes a ticket through `jira_create.sh`, with the date in it.
 - Restore the shared state the cycle changed, such as a staging row or a flag, from its saved before-state, and say so on the ticket. State kept on purpose is named in a ticket comment, with the reason.
-- Make the description match what shipped, each decision as the code implements it: `jira-description.sh`.
+- Make the description match what shipped, each decision as the code implements it: `jira_description.sh`.
 
 ## Throughout
 
-- Keep the ticket's story on the ticket. No ticket goes silent: each moment below posts its comment through `jira-progress.sh <KEY> <moment>`, without asking, and the session reports the text and the comment id. `--help` states each moment's options.
+- Keep the ticket's story on the ticket. No ticket goes silent: each moment below posts its comment through `jira_progress.sh <KEY> <moment>`, without asking, and the session reports the text and the comment id. `--help` states each moment's options.
   - `started`: once the Definition of Ready check is settled, before any other work.
   - `blocked`: when work cannot go on, with what blocks it, who owns the blocker and the expected date.
   - `unblocked`: when the blocker clears.

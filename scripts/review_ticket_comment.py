@@ -6,7 +6,7 @@
   review_ticket_comment.py PR-REF --holders < ticket-prs.jsonl
   review_ticket_comment.py --self-test     # offline, no network
 
-Prints the comment in Jira wiki markup, for jira-comment.sh to post. It
+Prints the comment in Jira wiki markup, for jira_comment.sh to post. It
 states the review's verdict on the PR, linked to the posted review, and
 what the ticket waits on now, so every fact in it comes from an argument
 or from GitHub and none from prose written by hand.
@@ -20,7 +20,7 @@ of what the ticket waits on. ``--must-fix`` is one fix the author owes
 before the merge, in a line, and is given once per fix: a ``comment``
 verdict needs at least one, and the approving verdicts take none.
 
-Standard input is gh-ticket-prs.sh's output for the PR's ticket, read
+Standard input is gh_ticket_prs.sh's output for the PR's ticket, read
 after the review was posted: one JSON object per line, of which ``url``
 and ``review`` are read. Each open PR whose ``review`` is not
 ``APPROVED``, the reviewed one included, holds the ticket: GitHub's
@@ -105,7 +105,7 @@ def listed(prs, url):
     open while its review is: a list without it is no answer."""
     if url not in [pr['url'] for pr in prs]:
         raise InputError(f'standard input does not list {url}; '
-                         f'give gh-ticket-prs.sh output for its ticket')
+                         f'give gh_ticket_prs.sh output for its ticket')
 
 
 def waits(verdict, prs, url):
@@ -150,7 +150,7 @@ def comment(ref, verdict, review, must_fix, prs):
 
 
 def ticket_prs(stream):
-    """gh-ticket-prs.sh's lines as dicts."""
+    """gh_ticket_prs.sh's lines as dicts."""
     return [json.loads(line) for line in stream if line.strip()]
 
 

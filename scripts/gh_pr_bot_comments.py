@@ -11,7 +11,7 @@ issue comment, which has no thread to reply in. Powers the /review:bot skill.
 narrowing to one bot never hides a reviewer.
 
 On the viewer's own PR, the viewer's latest review is a reviewer's ask too:
-``own_review`` carries it, read by gh-pr-prior-review.sh so one parser decides
+``own_review`` carries it, read by gh_pr_prior_review.sh so one parser decides
 which review and which inline comments are the viewer's. On anyone else's PR
 the viewer only answers, and ``own_review`` is null.
 
@@ -228,12 +228,12 @@ def classify_humans(inline: "list[dict]", reviews: "list[dict]",
 ASK_SECTION = re.compile(r"\*\*(Must fix before merge|Should fix|Open questions|Nits:)")
 
 PRIOR_REVIEW = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "gh-pr-prior-review.sh")
+                            "gh_pr_prior_review.sh")
 
 
 def fetch_blob(reviews: "list[dict]", inline: "list[dict]",
                head_sha: str) -> dict:
-    """REST reviews and inline comments in gh-pr-fetch.sh's blob shape.
+    """REST reviews and inline comments in gh_pr_fetch.sh's blob shape.
 
     Only reviews with a body are kept: a reply posted to a thread files an
     empty review of its own, which would otherwise stand as the latest.
@@ -253,7 +253,7 @@ def fetch_blob(reviews: "list[dict]", inline: "list[dict]",
 
 
 def prior_review(blob: dict, viewer: str) -> dict:
-    """gh-pr-prior-review.sh's answer for the viewer over one blob."""
+    """gh_pr_prior_review.sh's answer for the viewer over one blob."""
     return json.loads(run([PRIOR_REVIEW, "--as", viewer], stdin=json.dumps(blob)))
 
 

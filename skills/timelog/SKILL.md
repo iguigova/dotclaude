@@ -49,26 +49,26 @@ The scope is set on §1's own lines, and it is also what the run marks:
 - `/timelog XYZ-1234` — pass the key as `TICKET` and set `SESSION=""`. That ticket's entries from every session come back, and `.no_ticket` is empty: naming the ticket is the scope.
 - `/timelog --all` — set `SESSION=""`. Every session's entries come back.
 
-Entries in `.no_ticket` are never billed on their own — §4 names how many, so writing that work off is a decision rather than a default, and §6 marks each with the reason its heading gives. Most are `chore:` or `docs:`: `journal.sh` heads work on the tooling that way even when a ticket's session surfaced it, so the reason is `chore work, not billed` (or `docs work`), never `no ticket`. Any other heading without a key, such as a review of a PR that names no ticket, is marked for what it is: `PR review, the PR names no ticket`. To bill some of it instead, name the key as an edit in §4; `jira-create.sh` raises a ticket that does not exist yet.
+Entries in `.no_ticket` are never billed on their own — §4 names how many, so writing that work off is a decision rather than a default, and §6 marks each with the reason its heading gives. Most are `chore:` or `docs:`: `journal.sh` heads work on the tooling that way even when a ticket's session surfaced it, so the reason is `chore work, not billed` (or `docs work`), never `no ticket`. Any other heading without a key, such as a review of a PR that names no ticket, is marked for what it is: `PR review, the PR names no ticket`. To bill some of it instead, name the key as an edit in §4; `jira_create.sh` raises a ticket that does not exist yet.
 
 ## 3. Per ticket — fetch state, estimate, describe
 
 For each ticket, silently (no questions):
 
-- **State:** `jira-issue.sh <TICKET>` returns a **flat** JSON object (keys at top level — use `.summary`, not `.fields.summary`). Read `summary, status, timeOriginalEstimate, timeRemainingEstimate, timeSpent`.
+- **State:** `jira_issue.sh <TICKET>` returns a **flat** JSON object (keys at top level — use `.summary`, not `.fields.summary`). Read `summary, status, timeOriginalEstimate, timeRemainingEstimate, timeSpent`.
 - **Effort** — focused engineering effort the entries represent, NOT wall-clock. Round to 15 min; min `15m`. Calibration:
   - small bug/config: `15m`–`30m` · new function + tests: `45m`–`1h 30m` · new module/feature + tests: `2h`–`4h` · deep debugging / protocol work: `3h`–`6h`
-  - Write the time in the format `jira-worklog.sh --help` states.
-- **Remaining:** don't work it out. Once the effort is settled, `jira-remaining.sh` decides it:
+  - Write the time in the format `jira_worklog.sh --help` states.
+- **Remaining:** don't work it out. Once the effort is settled, `jira_remaining.sh` decides it:
 
   ```bash
-  jira-remaining.sh XYZ-101 "2h"
+  jira_remaining.sh XYZ-101 "2h"
   ```
 
   **stdout** is the argument §5 passes, and empty means omit it. **stderr** is one line saying what was decided and why — show that line in §4 verbatim, so the user approves the number that will actually be posted.
 
   Don't second-guess its answer.
-- **Description:** one line per deliverable, drawn from that ticket's entries: `Topic — concise outcome`. Link commits and PRs (`git remote get-url origin` → GitHub URL) in the markup `jira-worklog.sh --help` states. Items can be code, PR/Greptile replies, decisions ("considered X, rejected for Y" with a link), or doc updates. No headers, date stamps, or filler.
+- **Description:** one line per deliverable, drawn from that ticket's entries: `Topic — concise outcome`. Link commits and PRs (`git remote get-url origin` → GitHub URL) in the markup `jira_worklog.sh --help` states. Items can be code, PR/Greptile replies, decisions ("considered X, rejected for Y" with a link), or doc updates. No headers, date stamps, or filler.
 
 ## 4. One combined confirmation
 
@@ -90,21 +90,21 @@ Present a single block — one section per ticket — then one prompt:
 >
 > Reply **`go`** to log all, or correct anything ("XYZ-101 1h30m instead", "drop XYZ-102", "skip").
 
-The text after `remaining` is `jira-remaining.sh`'s stderr line from §3, copied verbatim.
+The text after `remaining` is `jira_remaining.sh`'s stderr line from §3, copied verbatim.
 
 Proceed only on explicit approval. `go`/`yes`/`ship it` = log as-is. Anything else is an edit — re-render the block with edits applied and re-ask. `skip` = stop without logging.
 
 ## 5. Log — loop the helper, one call per ticket
 
 ```bash
-REMAINING=$(jira-remaining.sh XYZ-101 "2h")
-if WORKLOG=$(jira-worklog.sh --quiet XYZ-101 "2h" ${REMAINING:+"$REMAINING"} <<'EOF'
+REMAINING=$(jira_remaining.sh XYZ-101 "2h")
+if WORKLOG=$(jira_worklog.sh --quiet XYZ-101 "2h" ${REMAINING:+"$REMAINING"} <<'EOF'
 Topic — concise outcome. See [PR #31](https://github.com/AcmeLabs/events-service/pull/31).
 EOF
 ); then echo "XYZ-101 worklog $WORKLOG"; else echo "XYZ-101 failed — its entries stay unmarked"; fi
 ```
 
-Args: `[--quiet] <issue-key> <time-spent> [remaining-estimate]`. A worklog already posted is corrected with `--edit <worklog-id>` on the same arguments, never by posting a second one, which would bill the time twice. `${REMAINING:+"$REMAINING"}` is what passes the argument or omits it — never pass `""`. Re-run `jira-remaining.sh` here rather than reusing §3's value. Capture the id `--quiet` prints: §6 marks each entry with it.
+Args: `[--quiet] <issue-key> <time-spent> [remaining-estimate]`. A worklog already posted is corrected with `--edit <worklog-id>` on the same arguments, never by posting a second one, which would bill the time twice. `${REMAINING:+"$REMAINING"}` is what passes the argument or omits it — never pass `""`. Re-run `jira_remaining.sh` here rather than reusing §3's value. Capture the id `--quiet` prints: §6 marks each entry with it.
 
 The `if` is what decides whether that ticket gets a mark at all. The helper prints the id before it checks the HTTP code, and on a failure prints nothing, so the capture is empty and the exit code is the only thing that says a POST happened. A ticket that failed is reported and the batch continues — don't abort it.
 

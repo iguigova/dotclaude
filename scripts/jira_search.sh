@@ -112,7 +112,7 @@ expand_args() {
   [[ -z "$EXPAND" ]] || printf '%s\n' --data "expand=$EXPAND"
 }
 
-# A stubbed atlassian_curl answers one page holding ABC-3, so the live path runs offline.
+# A stubbed atlassian_get answers one page holding ABC-3, so the live path runs offline.
 self_test_live() {
   local fx self out err
   self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -121,22 +121,17 @@ self_test_live() {
   mkdir -p "$fx/.claude/scripts"
   cat > "$fx/.claude/scripts/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid
-atlassian_curl() {
-  local out=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      -o) out="$2"; shift 2 ;;  # flag_value: a stub of curl, whose caller passes each value
-      *) shift ;;
-    esac
-  done
+atlassian_get() {
   local page='{"isLast":true,"issues":[{"key":"ABC-3","fields":{"created":"c"}}]}'
-  printf '%s' "${JS_STUB_BODY:-$page}" > "$out"; echo "${JS_STUB_CODE:-200}"
+  [[ "${JS_STUB_CODE:-200}" == 200 ]] \
+    || { echo "atlassian_lib.sh: HTTP $JS_STUB_CODE for ${!#}: ${JS_STUB_BODY:-}" >&2; return 75; }
+  printf '%s\n' "${JS_STUB_BODY:-$page}"
 }
 STUB
   local http_rc=0
   err=$(cd "$fx" && JS_STUB_CODE=400 JS_STUB_BODY='{"errorMessages":["bad"]}' "$self" 'key = ABC-3' 2>&1 >/dev/null) || http_rc=$?
   tap_is "a page Jira answers with an HTTP error fails the search" "$http_rc" 1
-  tap_like "and shows the status and the body" "$err" '*HTTP 400 from search/jql: {"errorMessages":?"bad"?}'
+  tap_like "and shows the status and the body" "$err" '*HTTP 400 for https://example.invalid/rest/api/3/search/jql: {"errorMessages":?"bad"?}'
   out=$(cd "$fx" && "$self" 'key = ABC-3' --raw 2>/dev/null)
   tap_is "a page read over the API comes back raw" "$(jq -r '.[0].fields.created' <<<"$out")" 'c'
   local bogus_rc=0
@@ -172,20 +167,12 @@ done
 . "$("$PF" --script atlassian_lib.sh)"
 BASE="${ATLASSIAN_SITE}/rest/api/3/search/jql"
 
-# js_page TOKEN — one page of raw JSON, or a non-zero exit with the body shown.
-# A page is captured, never piped: a pipeline's status is the reader's, and a
-# failed request would otherwise read as an empty result.
+# js_page TOKEN — one page of raw JSON, or 75 with the status and body shown.
 js_page() {
-  local body code out
   local -a expand
-  out=$(mktemp); trap 'rm -f "$out"' RETURN
   mapfile -t expand < <(expand_args)
-  code=$(atlassian_curl -o "$out" -w '%{http_code}' --max-time 60 \
-    --get --data-urlencode "jql=$JQL" --data "maxResults=$MAX" --data "fields=$FIELDS" \
-    "${expand[@]}" ${1:+--data "nextPageToken=$1"} "$BASE") || code=000
-  body=$(cat "$out")
-  [[ "$code" == 200 ]] || { echo "jira_search: HTTP $code from search/jql: $body" >&2; return 1; }
-  printf '%s' "$body"
+  atlassian_get --max-time 60 --get --data-urlencode "jql=$JQL" --data "maxResults=$MAX" --data "fields=$FIELDS" \
+    "${expand[@]}" ${1:+--data "nextPageToken=$1"} "$BASE"
 }
 
 pages=$(mktemp); trap 'rm -f "$pages"' EXIT

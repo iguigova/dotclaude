@@ -78,7 +78,7 @@ plan_move() {  # <status> <from> <to>
 # ---- Jira reads and writes ----
 
 read_issue() {  # <key> [<field id>]
-  atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issue/$1?fields=status${2:+,$2}"
+  atlassian_get "${ATLASSIAN_SITE}/rest/api/2/issue/$1?fields=status${2:+,$2}"
 }
 
 holder_of() { jq -r --arg f "$FIELD" '.fields[$f].displayName // empty' <<<"$ISSUE"; }
@@ -86,7 +86,7 @@ holder_of() { jq -r --arg f "$FIELD" '.fields[$f].displayName // empty' <<<"$ISS
 # set_reviewer — PUT the token's account into the field.
 set_reviewer() {
   local me id name body resp
-  me=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/myself") \
+  me=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/myself") \
     || { echo "jira_review: cannot read the token's own account" >&2; return 75; }
   id=$(jq -r .accountId <<<"$me") name=$(jq -r .displayName <<<"$me")
   if [[ "$DRYRUN" -eq 1 ]]; then echo "would set $KEY first reviewer to $name"; return 0; fi
@@ -156,6 +156,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
       */issue/ABC-*) echo "PUT $data" >> "$JR_LOG"; printf '%s' "${JR_STATUS:-204}" ;;
     esac
   }
+  atlassian_get() { atlassian_curl "$@"; }
 STUB
   printf '#!/usr/bin/env bash\necho "jira_transition.sh $*" >> %q\n[[ "$*" != *ABC-4* ]] || exit 1\necho "$1: x -> ${*:2}"\n' \
     "$log" > "$s/jira_transition.sh"

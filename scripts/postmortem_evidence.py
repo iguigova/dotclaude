@@ -32,16 +32,17 @@ Comments and history are paginated in full.
 The project names its tracker and its parent page, each a value read by
 ``project_file.sh --value``: ``atlassian_site`` and ``postmortem_parent``.
 The credentials are its ``jira-email`` and ``jira-token`` secrets
-(``secret_file.sh``), and the Slack reader is resolved by name
-(``project_file.sh --script``). A project without one of them stops the run
-before any call, exit 1, naming it.
+(``secret_file.sh``). Every Jira and Confluence call runs through
+``atlassian_lib.sh`` and the Slack reader is ``slack_thread.py``, both resolved
+by name (``project_file.sh --script``). A project without one of them stops
+the run before any call, exit 1, naming it. A read the site refuses stops the
+run, exit 75, with the library's message.
 
   postmortem_evidence.py XYZ-87669
   postmortem_evidence.py XYZ-87669 --out /tmp/pm --no-linked
   postmortem_evidence.py --self-test         # offline, no network
 """
 import argparse
-import base64
 import contextlib
 import functools
 import importlib.util
@@ -54,7 +55,6 @@ import sys
 import tempfile
 import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 
 from resolve import script, secret_path, value
@@ -70,11 +70,6 @@ SLACK_LINK = re.compile(
 
 
 @functools.cache
-def secret(name):
-    with open(secret_path(name)) as handle:
-        return handle.read().strip()
-
-
 def site():
     return value('atlassian_site')
 
@@ -221,18 +216,30 @@ def sibling_lines(pages):
             for p in ordered], ordered
 
 
-def auth_header():
-    raw = base64.b64encode(
-        f"{secret('jira-email')}:{secret('jira-token')}".encode()).decode()
-    return {'Authorization': f'Basic {raw}', 'Accept': 'application/json'}
+# Sources the library, then runs one of its functions with its arguments.
+LIB_CALL = 'source "$1" >&2 || exit 1; shift; "$@"'
+
+
+class AtlassianError(Exception):
+    """A call atlassian_lib.sh refused; the message is the library's."""
+
+
+def atlassian(*call):
+    """The stdout of one atlassian_lib.sh function called with its curl
+    arguments; AtlassianError when it fails."""
+    run = subprocess.run(['bash', '-c', LIB_CALL, '_', script('atlassian_lib.sh'), *call],
+                         capture_output=True, text=True)
+    if run.returncode:
+        raise AtlassianError(run.stderr.strip())
+    return run.stdout
+
+
+def url(path, params):
+    return f'{site()}{path}' + (f'?{urllib.parse.urlencode(params)}' if params else '')
 
 
 def get(path, **params):
-    query = f'?{urllib.parse.urlencode(params)}' if params else ''
-    request = urllib.request.Request(f'{site()}{path}{query}',
-                                     headers=auth_header())
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return json.load(response)
+    return json.loads(atlassian('atlassian_get', '--max-time', str(TIMEOUT), url(path, params)))
 
 
 def paged(path, key):
@@ -254,12 +261,16 @@ def fetch_issue(key):
 
 
 def current_key(key):
-    try:
-        return get(f'/rest/api/2/issue/{key}', fields='key')['key']
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        raise
+    """The key Jira files ``key`` under now, or None when it holds no such
+    issue; a 404 is an answer here, so the status is read, not refused."""
+    answer = atlassian('atlassian_curl', '--max-time', str(TIMEOUT), '-w', '\n%{http_code}',
+                       url(f'/rest/api/2/issue/{key}', {'fields': 'key'}))
+    body, _, code = answer.rpartition('\n')
+    if code == '404':
+        return None
+    if not code.startswith('2'):
+        raise AtlassianError(f'HTTP {code} resolving {key}: {body[:500]}')
+    return json.loads(body)['key']
 
 
 def linked_keys(issue):
@@ -271,11 +282,13 @@ def download(out, attachment):
     folder = os.path.join(out, 'attachments')
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, attachment_name(attachment))
-    request = urllib.request.Request(attachment['content'],
-                                     headers=auth_header())
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response, \
-            open(path, 'wb') as handle:
-        handle.write(response.read())
+    try:
+        atlassian('atlassian_curl', '--max-time', str(TIMEOUT), '-f', '-L', '-o', path,
+                  attachment['content'])
+    except AtlassianError:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+        raise AtlassianError(f"downloading {attachment_name(attachment)} failed") from None
     print(path)
 
 
@@ -341,8 +354,9 @@ def gather_siblings(out):
 
 
 def gather(key, out, linked):
-    for need in (site, lambda: value('postmortem_parent'), auth_header,
-                 lambda: script('slack_thread.py')):
+    for need in (site, lambda: value('postmortem_parent'),
+                 lambda: secret_path('jira-email'), lambda: secret_path('jira-token'),
+                 lambda: script('atlassian_lib.sh'), lambda: script('slack_thread.py')):
         need()
     os.makedirs(out, exist_ok=True)
     issue, links = gather_issue(out, key)
@@ -391,19 +405,55 @@ def self_test_project(root):
     os.chdir(os.path.join(root, 'p'))
 
 
-def self_test_http(routes):
-    """urlopen over a dict of URL to JSON, bytes or an HTTP status; it
-    records each request's URL and headers in its ``seen``."""
-    def urlopen(request, timeout=None):
-        url = request.full_url
-        urlopen.seen.append((url, dict(request.header_items())))
-        answer = routes[url]
-        if isinstance(answer, int):
-            raise urllib.error.HTTPError(url, answer, 'no', {}, None)
-        return io.BytesIO(answer if isinstance(answer, bytes)
-                          else json.dumps(answer).encode())
-    urlopen.seen, urlopen.routes = [], routes
-    return urlopen
+FAKE_LIB = """ATLASSIAN_SITE=https://site.example
+atlassian_get() { python3 "$PM_FAKE" get "$@"; }
+atlassian_curl() { python3 "$PM_FAKE" curl "$@"; }
+"""
+
+# The fake's transport: answers each URL from $PM_ROUTES (JSON for an object,
+# the text as sent for a string, that status for a number, 404 when absent) and
+# logs [function, arguments] to $PM_SEEN. get refuses any status but 200 as
+# atlassian_get does; curl takes -o, -w and -f as curl does.
+FAKE_TRANSPORT = r"""import json, os, sys
+mode, args = sys.argv[1], sys.argv[2:]
+with open(os.environ['PM_SEEN'], 'a') as log:
+    log.write(json.dumps([mode, args]) + '\n')
+with open(os.environ['PM_ROUTES']) as handle:
+    answer = json.load(handle).get(args[-1], 404)
+code = answer if isinstance(answer, int) else 200
+body = '' if code != 200 else answer if isinstance(answer, str) else json.dumps(answer)
+if code != 200 and (mode == 'get' or '-f' in args):
+    print(f'atlassian_lib.sh: HTTP {code} for {args[-1]}', file=sys.stderr)
+    sys.exit(75 if mode == 'get' else 22)
+if '-o' in args:
+    with open(args[args.index('-o') + 1], 'w') as handle:
+        handle.write(body)
+else:
+    sys.stdout.write(body + (f'\n{code}' if '-w' in args else '\n'))
+"""
+
+
+def self_test_fake(root, routes):
+    """Serve ``routes`` through the fixture project's atlassian_lib.sh; the
+    returned ``route`` adds or changes one, and ``seen`` lists the calls."""
+    paths = {name: os.path.join(root, name) for name in ('PM_FAKE', 'PM_ROUTES', 'PM_SEEN')}
+    os.environ.update(paths)
+    with open(paths['PM_FAKE'], 'w') as handle:
+        handle.write(FAKE_TRANSPORT)
+    with open(os.path.join('.claude', 'scripts', 'atlassian_lib.sh'), 'w') as handle:
+        handle.write(FAKE_LIB)
+
+    def route(url, answer):
+        routes[url] = answer
+        with open(paths['PM_ROUTES'], 'w') as handle:
+            json.dump(routes, handle)
+
+    def seen():
+        with open(paths['PM_SEEN']) as handle:
+            return [json.loads(line) for line in handle]
+    route('', 404)
+    open(paths['PM_SEEN'], 'w').close()
+    return route, seen
 
 
 def self_test_issue(key, link_to=None, attach=False, text=''):
@@ -431,8 +481,8 @@ def self_test_routes():
         f'{api}/XYZ-2?fields=%2Aall': self_test_issue('XYZ-2'),
         f'{api}/XYZ-9?fields=key': {'key': 'XYZ-9'},
         f'{api}/XYZ-1?fields=key': {'key': 'XYZ-1'},
-        'https://site.example/att/7': b'log',
-        'https://site.example/att/8': b'log 2',
+        'https://site.example/att/7': 'log',
+        'https://site.example/att/8': 'log 2',
         f'{wiki}/77001/child/page?expand=history&limit=100': {'results': [
             {'id': '5', 'title': 'old', 'history': {'createdDate': '2026-08-01T10:00:00.000Z'}},
             {'id': '6', 'title': 'new', 'history': {'createdDate': '2026-09-01T10:00:00.000Z'}}]},
@@ -453,72 +503,94 @@ def self_test_calls(t, root):
     """The steps that call out, over a fake Jira, Confluence and Slack."""
     def check(label, was, want):
         t.check(was == want, label, f'got {was!r}', f'want {want!r}')
-    http = self_test_http(self_test_routes())
-    real, urllib.request.urlopen = urllib.request.urlopen, http
+    route, seen = self_test_fake(root, self_test_routes())
     out = os.path.join(root, 'out')
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        gather('XYZ-1', out, True)
+    calls = seen()
+    check('every JSON read is atlassian_get, bounded in time',
+          {tuple(args[:2]) for mode, args in calls if mode == 'get'}, {('--max-time', '30')})
+    check('an attachment is downloaded to its file, failing on an error status',
+          [args[-1] for mode, args in calls if mode == 'curl' and '-o' in args and '-f' in args],
+          ['https://site.example/att/7', 'https://site.example/att/8'])
+    with open(os.path.join(out, 'XYZ-1.md')) as handle:
+        dossier_text = handle.read()
+    check('comments are read across pages',
+          ('XYZ-1 c1' in dossier_text, 'XYZ-1 c2' in dossier_text), (True, True))
+    check('a mentioned key is resolved', '- XYZ-9\n' in dossier_text, True)
+    check('a linked issue gets its own file', os.path.exists(os.path.join(out, 'XYZ-2.md')), True)
+    with open(os.path.join(out, 'attachments', '7-log.txt'), 'rb') as handle:
+        check('an attachment is saved as uploaded', handle.read(), b'log')
+    with open(os.path.join(out, 'attachments', '8-log.txt'), 'rb') as handle:
+        check('a second attachment joins the first', handle.read(), b'log 2')
+    check('an issue with no labels, history or description says so',
+          ('- labels: none' in dossier_text, '## History (UTC)\n\nnone' in dossier_text,
+           '## Description\n\n(empty)' in self_test_dossier_of(out, 'XYZ-2')), (True, True, True))
+    with open(os.path.join(out, 'slack.md')) as handle:
+        slack_text = handle.read()
+    check('a readable thread is read',
+          'C1-1792703410.430689/thread.md' in slack_text, True)
+    check('an unreadable thread is listed with its reason', 'not read: not_in_channel' in slack_text, True)
+    with open(os.path.join(out, 'siblings.md')) as handle:
+        check('siblings are listed newest first, under the parent',
+              handle.read().splitlines()[2].startswith('- 2026-09-01 10:00 UTC — new'), True)
+    with open(os.path.join(out, 'latest-sibling.storage.html')) as handle:
+        check('the newest sibling\'s body is saved', handle.read(), '<p>newest</p>')
+    check('each file written is printed', os.path.join(out, 'XYZ-1.md') in printed.getvalue(), True)
+    lone = os.path.join(root, 'lone')
+    os.makedirs(lone)
+    with contextlib.redirect_stdout(io.StringIO()):
+        gather('XYZ-1', lone, False)
+    check('--no-linked writes no linked issue', os.path.exists(os.path.join(lone, 'XYZ-2.md')), False)
+    route('https://site.example/rest/api/2/issue/GONE-1?fields=key', 404)
+    route('https://site.example/rest/api/2/issue/ERR-1?fields=key', 500)
+    check('a key Jira does not hold resolves to none', current_key('GONE-1'), None)
+    check('any other status is raised, naming it', self_test_error(current_key, 'ERR-1'),
+          'HTTP 500 resolving ERR-1: ')
+    check('a read the site refuses is raised with the library\'s message',
+          self_test_error(get, '/nowhere'), 'atlassian_lib.sh: HTTP 404 for https://site.example/nowhere')
+    route('https://site.example/x?startAt=0&maxResults=100', {'v': [1]})
+    check('a page with no total ends the collection', paged('/x', 'v'), [1])
+    route('https://site.example/y?startAt=0&maxResults=100', {'v': [], 'total': 5})
+    check('an empty page ends the collection', paged('/y', 'v'), [])
+    route('https://site.example/z', {'ok': 1})
+    check('a call with no parameters has no query', get('/z'), {'ok': 1})
+    route('https://site.example/att/8', 500)
+    broken = os.path.join(root, 'broken')
+    os.makedirs(broken)
+    check('a failed download is raised, naming the file',
+          self_test_error(download, broken, self_test_issue('XYZ-1', attach=True)['fields']['attachment'][1]),
+          'downloading 8-log.txt failed')
+    check('and leaves no partial file', os.listdir(os.path.join(broken, 'attachments')), [])
+    route('https://site.example/att/8', 'log 2')
+    argv, sys.argv = sys.argv, ['postmortem_evidence.py', 'XYZ-1']
     try:
-        with contextlib.redirect_stdout(io.StringIO()) as printed:
-            gather('XYZ-1', out, True)
-        check('the auth header is the project credentials',
-              http.seen[0][1].get('Authorization'),
-              'Basic ' + base64.b64encode(b'me@example.com:tok').decode())
-        check('every request asks for JSON', {h.get('Accept') for _, h in http.seen}, {'application/json'})
-        with open(os.path.join(out, 'XYZ-1.md')) as handle:
-            dossier_text = handle.read()
-        check('comments are read across pages',
-              ('XYZ-1 c1' in dossier_text, 'XYZ-1 c2' in dossier_text), (True, True))
-        check('a mentioned key is resolved', '- XYZ-9\n' in dossier_text, True)
-        check('a linked issue gets its own file', os.path.exists(os.path.join(out, 'XYZ-2.md')), True)
-        with open(os.path.join(out, 'attachments', '7-log.txt'), 'rb') as handle:
-            check('an attachment is saved as uploaded', handle.read(), b'log')
-        with open(os.path.join(out, 'attachments', '8-log.txt'), 'rb') as handle:
-            check('a second attachment joins the first', handle.read(), b'log 2')
-        check('an issue with no labels, history or description says so',
-              ('- labels: none' in dossier_text, '## History (UTC)\n\nnone' in dossier_text,
-               '## Description\n\n(empty)' in self_test_dossier_of(out, 'XYZ-2')), (True, True, True))
-        with open(os.path.join(out, 'slack.md')) as handle:
-            slack_text = handle.read()
-        check('a readable thread is read',
-              'C1-1792703410.430689/thread.md' in slack_text, True)
-        check('an unreadable thread is listed with its reason', 'not read: not_in_channel' in slack_text, True)
-        with open(os.path.join(out, 'siblings.md')) as handle:
-            check('siblings are listed newest first, under the parent',
-                  handle.read().splitlines()[2].startswith('- 2026-09-01 10:00 UTC — new'), True)
-        with open(os.path.join(out, 'latest-sibling.storage.html')) as handle:
-            check('the newest sibling\'s body is saved', handle.read(), '<p>newest</p>')
-        check('each file written is printed', os.path.join(out, 'XYZ-1.md') in printed.getvalue(), True)
-        lone = os.path.join(root, 'lone')
-        os.makedirs(lone)
         with contextlib.redirect_stdout(io.StringIO()):
-            gather('XYZ-1', lone, False)
-        check('--no-linked writes no linked issue', os.path.exists(os.path.join(lone, 'XYZ-2.md')), False)
-        http.routes['https://site.example/rest/api/2/issue/GONE-1?fields=key'] = 404
-        http.routes['https://site.example/rest/api/2/issue/ERR-1?fields=key'] = 500
-        check('a key Jira does not hold resolves to none', current_key('GONE-1'), None)
-        try:
-            current_key('ERR-1')
-            check('any other HTTP error is raised', None, 500)
-        except urllib.error.HTTPError as error:
-            check('any other HTTP error is raised', error.code, 500)
-        http.routes['https://site.example/x?startAt=0&maxResults=100'] = {'v': [1]}
-        check('a page with no total ends the collection', paged('/x', 'v'), [1])
-        http.routes['https://site.example/y?startAt=0&maxResults=100'] = {'v': [], 'total': 5}
-        check('an empty page ends the collection', paged('/y', 'v'), [])
-        http.routes['https://site.example/z'] = {'ok': 1}
-        check('a call with no parameters has no query', get('/z'), {'ok': 1})
-        argv, sys.argv = sys.argv, ['postmortem_evidence.py', 'XYZ-1']
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                main()
-        finally:
-            sys.argv = argv
-        check('the default folder is postmortem-<KEY>, with the linked issues',
-              os.path.exists(os.path.join('postmortem-XYZ-1', 'XYZ-2.md')), True)
-        check('a link with no issue on either side renders, not fails',
-              link_lines([{'type': {'inward': 'is hit by', 'outward': 'hits'}}]),
-              ['- is hit by None [None] None'])
+            main()
     finally:
-        urllib.request.urlopen = real
+        sys.argv = argv
+    check('the default folder is postmortem-<KEY>, with the linked issues',
+          os.path.exists(os.path.join('postmortem-XYZ-1', 'XYZ-2.md')), True)
+    argv, sys.argv = sys.argv, ['postmortem_evidence.py', 'NONE-1', '--out', os.path.join(root, 'none-1')]
+    try:
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            code = main()
+    finally:
+        sys.argv = argv
+    check('an issue the site refuses stops the run, exit 75, with the library\'s message',
+          (code, said.getvalue().startswith('postmortem_evidence: atlassian_lib.sh: HTTP 404')), (75, True))
+    check('a link with no issue on either side renders, not fails',
+          link_lines([{'type': {'inward': 'is hit by', 'outward': 'hits'}}]),
+          ['- is hit by None [None] None'])
+
+
+def self_test_error(call, *args):
+    """The message of the AtlassianError ``call`` raises, or None."""
+    try:
+        call(*args)
+    except AtlassianError as error:
+        return str(error)
+    return None
 
 
 def self_test_dossier_of(out, key):
@@ -676,8 +748,12 @@ def main():
         return self_test()
     if not args.key:
         parser.error('an issue key is required')
-    return gather(args.key, args.out or f'postmortem-{args.key}',
-                  not args.no_linked)
+    try:
+        return gather(args.key, args.out or f'postmortem-{args.key}',
+                      not args.no_linked)
+    except AtlassianError as error:
+        print(f'postmortem_evidence: {error}', file=sys.stderr)
+        return 75
 
 
 if __name__ == '__main__':

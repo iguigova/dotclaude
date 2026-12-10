@@ -35,7 +35,7 @@ expand() {
 }
 
 # The paging is the contract, so the test runs this script against a stubbed
-# atlassian_curl: three results over two pages, a limit that stops inside the
+# atlassian_get: three results over two pages, a limit that stops inside the
 # second page, and a query the stub answers with 400.
 if [[ "${1:-}" == "--self-test" ]]; then
   fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
@@ -46,24 +46,19 @@ if [[ "${1:-}" == "--self-test" ]]; then
   tap_project "$fx"
   cat > "$fx/.claude/scripts/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid
-atlassian_curl() {
-  local out="" url="" a
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      -o) out="$2"; shift 2 ;;  # flag_value: a stub of curl, whose caller passes each value
-      -w|--data-urlencode) [[ "$2" == cql=bad* ]] && url=bad; shift 2 ;;  # flag_value: the same stub
-      -G) shift ;;
-      *) [[ -z "$url" ]] && url="$1"; shift ;;
-    esac
+atlassian_get() {
+  local url="${!#}" a
+  for a in "$@"; do
+    [[ "$a" != cql=bad* ]] \
+      || { echo "atlassian_lib.sh: HTTP 400 for $url: {\"statusCode\":400,\"message\":\"Could not parse cql\"}" >&2; return 75; }
   done
   local r='{"_links":{"base":"https://example.invalid/wiki"}'
   case "$url" in
-    bad) printf '%s' '{"statusCode":400,"message":"Could not parse cql"}' > "$out"; echo 400; return ;;
     *cursor=two*) r+=',"results":[{"id":"3","type":"page","title":"c","space":{"key":"PA"},"_links":{"webui":"/p/3"}}]}' ;;
     *) r+=',"results":[{"id":"1","type":"page","title":"a\tb","space":{"key":"PA"},"_links":{"webui":"/p/1"}},{"id":"2","type":"blogpost","title":"b","space":{"key":"W2"},"_links":{"webui":"/p/2"}}]}'
        r=$(jq -c '._links.next = "/rest/api/content/search?cursor=two"' <<<"$r") ;;
   esac
-  printf '%s' "$r" > "$out"; echo 200
+  printf '%s\n' "$r"
 }
 STUB
   cd "$fx" || exit 2
@@ -106,23 +101,15 @@ RESP=$(mktemp); MATCHES=$(mktemp)
 trap 'rm -f "$RESP" "$MATCHES"' EXIT
 
 # Each page's matches are appended as lines and assembled once at the end.
-fetch() {
-  local code
-  code=$(atlassian_curl -o "$RESP" -w '%{http_code}' "$@")
-  if [[ "$code" != "200" ]]; then
-    echo "HTTP $code: $(jq -r '.message // empty' "$RESP" 2>/dev/null || cat "$RESP")" >&2
-    exit 1
-  fi
-}
+fetch() { atlassian_get "$@" > "$RESP" || exit 1; }
 
 SHAPE='._links.base as $base | .results[]
        | {id, type, title, space: .space.key, url: ($base + ._links.webui)}'
 [[ "$RAW" -eq 1 ]] && SHAPE='.results[]'
 
 PAGE_SIZE=$(( LIMIT < 100 ? LIMIT : 100 ))
-fetch -G "${ATLASSIAN_SITE}/wiki/rest/api/content/search" \
-  --data-urlencode "cql=${CQL}" --data-urlencode "limit=${PAGE_SIZE}" \
-  --data-urlencode "expand=$(expand)"
+fetch -G --data-urlencode "cql=${CQL}" --data-urlencode "limit=${PAGE_SIZE}" \
+  --data-urlencode "expand=$(expand)" "${ATLASSIAN_SITE}/wiki/rest/api/content/search"
 while :; do
   jq -c "$SHAPE" "$RESP" >> "$MATCHES"
   next=$(jq -r '._links.next // empty' "$RESP")

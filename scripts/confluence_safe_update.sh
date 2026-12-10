@@ -112,8 +112,9 @@ csu_self_test() {
   tap_is "the version is a number, not a string" "$(jq -r '.version.number | type' <<<"$payload")" \
     'number'
 
-  # The whole script, in a fixture project over a stubbed page read and a curl that records the PUT and
-  # answers with $STUB_CODE: what is sent, and what the version file holds after.
+  # The whole script, in a fixture project over a stubbed page read (at version $STUB_AT, or a 404 when
+  # that is "gone") and a curl that records the PUT and answers with $STUB_CODE: what is sent, and what
+  # the version file holds after.
   local run self sent
   run=$(mktemp -d); trap 'rm -f "$body"; rm -rf "$run"' RETURN
   mkdir -p "$run/bin" "$run/page" "$run/.claude/scripts"
@@ -121,6 +122,7 @@ csu_self_test() {
   cat > "$run/.claude/scripts/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid JIRA_USER=u JIRA_TOKEN=t
 atlassian_curl() { printf '{"version":{"number":%s},"space":{"key":"SP"},"title":"T"}' "$STUB_AT"; }
+atlassian_get() { [[ "$STUB_AT" != gone ]] || { echo "atlassian_lib.sh: HTTP 404" >&2; return 75; }; atlassian_curl "$@"; }
 STUB
   cat > "$run/bin/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -145,6 +147,7 @@ STUB
     "$(live 7 200)" '0/8/[8,"<p>new</p>"]'
   tap_is "a 409 keeps the fetched version" "$(live 7 409)" '4/7/[8,"<p>new</p>"]'
   tap_is "a page that moved on sends nothing" "$(live 8 200)" '4/7/'
+  tap_is "a page the site will not show sends nothing" "$(live gone 200)" '1/7/'
   tap_is "a session that has loaded neither draft nor normative sends nothing" "$(live 7 200 st)" '1/7/'
   printf '<p>new' > "$run/page/42.storage.html"
   tap_is "a malformed body sends nothing" "$(live 7 200)" '2/7/'
@@ -173,7 +176,8 @@ read -r PAGE_ID FETCHED_VER <<<"$(csu_source "$FROM")" && [[ -n "${PAGE_ID:-}" ]
 source "$("$PF" --script atlassian_lib.sh)"
 BASE="${ATLASSIAN_SITE}/wiki/rest/api/content"
 
-CURRENT=$(atlassian_curl "${BASE}/${PAGE_ID}?expand=version,space")
+CURRENT=$(atlassian_get "${BASE}/${PAGE_ID}?expand=version,space") \
+  || { echo "confluence_safe_update: page $PAGE_ID could not be read; nothing was sent" >&2; exit 1; }
 CUR_VER=$(echo "$CURRENT" | jq -r '.version.number // empty')
 SPACE_KEY=$(echo "$CURRENT" | jq -r '.space.key // empty')
 CUR_TITLE=$(echo "$CURRENT" | jq -r '.title // empty')

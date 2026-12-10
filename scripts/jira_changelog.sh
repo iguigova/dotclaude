@@ -31,7 +31,7 @@ next_start() {  # <page-json>
 }
 
 # The paging is the contract, so the test runs this script against a stubbed
-# atlassian_curl: three entries over two pages, and a key the stub answers 404.
+# atlassian_get: three entries over two pages, and a key the stub answers 404.
 if [[ "${1:-}" == --self-test ]]; then
   # shellcheck source=tap.sh
   . "$(dirname "${BASH_SOURCE[0]}")/tap.sh"
@@ -50,20 +50,13 @@ if [[ "${1:-}" == --self-test ]]; then
   mkdir -p "$fx/.claude/scripts"
   cat > "$fx/.claude/scripts/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid
-atlassian_curl() {
-  local out="" start="" url=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      -o) out="$2"; shift 2 ;;  # flag_value: a stub of curl, whose caller passes each value
-      --data) [[ "$2" == startAt=* ]] && start="${2#startAt=}"; shift 2 ;;  # flag_value: the same stub
-      -*) shift ;;
-      *) url="$1"; shift ;;
-    esac
-  done
+atlassian_get() {
+  local url="${!#}" start="" a
+  for a in "$@"; do [[ "$a" != startAt=* ]] || start="${a#startAt=}"; done
   case "$url:$start" in
-    */ABC-9/*) printf '%s' '{"errorMessages":["Issue does not exist"]}' > "$out"; echo 404 ;;
-    *:0) printf '%s' '{"startAt":0,"isLast":false,"values":[{"id":"1"},{"id":"2"}]}' > "$out"; echo 200 ;;
-    *:2) printf '%s' '{"startAt":2,"isLast":true,"values":[{"id":"3"}]}' > "$out"; echo 200 ;;
+    */ABC-9/*) echo "atlassian_lib.sh: HTTP 404 for $url: {\"errorMessages\":[\"Issue does not exist\"]}" >&2; return 75 ;;
+    *:0) printf '%s\n' '{"startAt":0,"isLast":false,"values":[{"id":"1"},{"id":"2"}]}' ;;
+    *:2) printf '%s\n' '{"startAt":2,"isLast":true,"values":[{"id":"3"}]}' ;;
   esac
 }
 STUB
@@ -84,13 +77,9 @@ KEY="${1:-}"
 BASE="${ATLASSIAN_SITE}/rest/api/3/issue/${KEY}/changelog"
 WORK=$(mktemp -d) || exit 1; trap 'rm -rf "$WORK"' EXIT
 
-# page — one page of raw JSON, or a non-zero exit with the body shown.
+# page — one page of raw JSON, or 75 with the status and body shown.
 page() {  # <start>
-  local code
-  code=$(atlassian_curl -o "$WORK/page" -w '%{http_code}' --max-time 60 \
-    --get --data "startAt=$1" --data "maxResults=$PAGE" "$BASE") || code=000
-  [[ "$code" == 200 ]] || { echo "jira_changelog: HTTP $code for $KEY: $(cat "$WORK/page")" >&2; return 1; }
-  cat "$WORK/page"
+  atlassian_get --max-time 60 --get --data "startAt=$1" --data "maxResults=$PAGE" "$BASE"
 }
 
 start=0

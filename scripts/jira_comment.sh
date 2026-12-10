@@ -151,7 +151,7 @@ source "$("$PF" --script atlassian_lib.sh)"
 
 # A reply to a reply belongs under the top comment of its thread.
 if [[ -n "$REPLY_ID" ]]; then
-  TOP_ID=$(atlassian_curl -sf "${ATLASSIAN_SITE}/rest/api/2/issue/${ISSUE}/comment/${REPLY_ID}" \
+  TOP_ID=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/issue/${ISSUE}/comment/${REPLY_ID}" \
     | jq -r '.parentId // .id') \
     || { echo "Cannot read comment ${REPLY_ID} on ${ISSUE}" >&2; exit 1; }
   PAYLOAD=$(jq --argjson p "$TOP_ID" '.parentId = $p' <<<"$PAYLOAD")

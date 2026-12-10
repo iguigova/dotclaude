@@ -20,6 +20,8 @@
 # then prints the body's path. `confluence_safe_update.sh --from` writes that
 # file back against that version. Exit 1, writing nothing, when the response
 # lacks either.
+#
+# Exit 75, printing and writing nothing, when the site does not answer the page.
 
 set -euo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
@@ -29,7 +31,8 @@ PF="$HOME/.claude/scripts/project_file.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/flag_lib.sh" || exit 1
 
 # The id taken from a reference and the URL asked are the contract, so the test
-# runs this script in a fixture project whose atlassian_curl prints its URL.
+# runs this script in a fixture project whose read prints its URL, or refuses
+# while STUB_REFUSE is set.
 if [[ "${1:-}" == "--self-test" ]]; then
   fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
   self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -43,6 +46,7 @@ atlassian_curl() {
   if [[ -n "${STUB_PAGE:-}" ]]; then printf '%s\n' "$*" > "$STUB_LOG"; cat "$STUB_PAGE"
   else printf '%s\n' "$*"; fi
 }
+atlassian_get() { [[ -z "${STUB_REFUSE:-}" ]] || { echo "atlassian_lib.sh: HTTP 404" >&2; return 75; }; atlassian_curl "$@"; }
 STUB
   cd "$fx" || exit 2
   base=https://example.invalid/wiki/rest/api/content
@@ -51,6 +55,8 @@ STUB
   expand=$(bash "$self" 7 --expand body.storage)
   word_rc=0; bash "$self" Foo >/dev/null 2>&1 || word_rc=$?
   arg_rc=0; bash "$self" 7 --bogus >/dev/null 2>&1 || arg_rc=$?
+  refused_rc=0; refused=$(STUB_REFUSE=1 bash "$self" 7 2>/dev/null) || refused_rc=$?
+  to_refused_rc=0; STUB_REFUSE=1 bash "$self" 7 --to "$fx/refused" >/dev/null 2>&1 || to_refused_rc=$?
   # --to: the body lands byte for byte, with no newline added, beside its version.
   export STUB_LOG="$fx/asked" STUB_PAGE="$fx/page.json"
   jq -n '{version: {number: 12}, body: {storage: {value: "<p>a &amp; b</p>\n<p>c</p>"}}}' > "$STUB_PAGE"
@@ -71,6 +77,8 @@ STUB
   tap_is "a given --expand replaces the default" "$expand" "$base/7?expand=body.storage"
   tap_is "a reference with no id is refused" "$word_rc" 1
   tap_is "an unknown argument is refused" "$arg_rc" 1
+  tap_is "a page the site will not show is no answer, and prints nothing" "$refused_rc|$refused" "75|"
+  tap_is "nor does --to write anything for it" "$to_refused_rc|$(ls "$fx/refused" 2>/dev/null)" "75|"
   tap_is "--to prints the path of the body it wrote" "$to_out" "$fx/out/7.storage.html"
   tap_is "--to writes the body verbatim" "$to_body" "$want_body"
   tap_is "--to writes the version beside the body" "$to_ver" 12
@@ -116,11 +124,11 @@ fi
 source "$("$PF" --script atlassian_lib.sh)"
 
 if [[ -z "$TO" ]]; then
-  atlassian_curl "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=${EXPAND:-body.storage,version,space,ancestors}"
+  atlassian_get "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=${EXPAND:-body.storage,version,space,ancestors}"
   exit
 fi
 
-PAGE=$(atlassian_curl "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=body.storage,version")
+PAGE=$(atlassian_get "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=body.storage,version") || exit 75
 VERSION=$(jq -r '.version.number // empty' <<<"$PAGE" 2>/dev/null || true)
 if [[ ! "$VERSION" =~ ^[0-9]+$ ]] \
      || ! jq -e '.body.storage.value | type == "string"' <<<"$PAGE" >/dev/null 2>&1; then

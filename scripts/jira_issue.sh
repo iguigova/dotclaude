@@ -97,26 +97,13 @@ shape() {
     | jq -s ".[0] as \$i | .[1] as \$c | .[2] as \$w | ${SHAPE}"
 }
 
-# A Jira error body carries errorMessages and no key; anything else is the
-# resource asked for.
-read_or_fail() {
-  local json
-  json=$(atlassian_curl "$1")
-  if ! jq -e 'has("errorMessages") | not' <<<"$json" >/dev/null 2>&1; then
-    echo "jira_issue: $1: $(jq -rc '.errorMessages // .' <<<"$json" 2>/dev/null \
-      || echo "$json")" >&2
-    exit 1
-  fi
-  printf '%s' "$json"
-}
-
 # read_comments <comment-url> — every page of the comment endpoint, as one
-# {"comments": [...]} document. A page shorter than asked for, or reaching
-# `total`, is the last.
+# {"comments": [...]} document, or 1 when a page cannot be read. A page shorter
+# than asked for, or reaching `total`, is the last.
 read_comments() {
   local start=0 page all='[]' got
   while :; do
-    page=$(read_or_fail "$1?startAt=${start}&maxResults=${COMMENT_PAGE}")
+    page=$(atlassian_get "$1?startAt=${start}&maxResults=${COMMENT_PAGE}") || return 1
     all=$(printf '%s\n%s\n' "$all" "$page" | jq -sc '.[0] + .[1].comments')
     got=$(jq '.comments | length' <<<"$page")
     start=$((start + got))
@@ -163,18 +150,49 @@ if [[ "${1:-}" == "--self-test" ]]; then
     "fields":{"summary":"s","status":{"name":"To Do","statusCategory":{"key":"new"}},
     "description":.}}')
   got_big=$(shape "$big" '{"comments":[]}' '{"worklogs":[]}' | jq -r '.description | length')
-  # Paging, offline: a stub endpoint of 3 comments served 2 to a page.
+  # Paging, offline: a stub endpoint of 3 comments served 2 to a page, which
+  # refuses the page at $JI_REFUSE.
   COMMENT_PAGE=2
-  atlassian_curl() {
+  atlassian_get() {
     local start=${1#*startAt=}; start=${start%%&*}
+    [[ "$start" != "${JI_REFUSE:-}" ]] || { echo "atlassian_lib.sh: HTTP 500 for $1" >&2; return 75; }
     jq -nc --argjson s "$start" '{total: 3,
       comments: [range($s; [$s + 2, 3] | min) | {id: (. | tostring)}]}'
   }
   got_paged=$(read_comments x | jq -r '.comments | map(.id) | join(",")')
+  refused_rc=0; JI_REFUSE=2 timeout 10 bash -c "$(declare -f atlassian_get read_comments); COMMENT_PAGE=2 read_comments x" \
+    >/dev/null 2>&1 || refused_rc=$?
   flag_rc=0; "$0" --bogus >/dev/null 2>&1 </dev/null || flag_rc=$?
   usage=$(timeout 10 "$0" 2>&1 </dev/null || true)
   # shellcheck source=tap.sh
   . "$(dirname "${BASH_SOURCE[0]}")/tap.sh"
+  # The whole script, in a fixture project whose read answers one bare issue and
+  # refuses any URL matching $JI_REFUSE: "<exit>|<key printed>".
+  fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
+  mkdir -p "$fx/.claude/scripts"
+  tap_project "$fx"
+  cat > "$fx/.claude/scripts/atlassian_lib.sh" <<'STUB'
+ATLASSIAN_SITE=https://example.invalid
+atlassian_get() {
+  # shellcheck disable=SC2053  # the refusal is a glob on purpose
+  [[ -z "${JI_REFUSE:-}" || "$1" != $JI_REFUSE ]] || { echo "atlassian_lib.sh: HTTP 404 for $1" >&2; return 75; }
+  case "$1" in
+    */comment\?*) echo '{"total":0,"comments":[]}' ;;
+    */worklog) echo '{"worklogs":[]}' ;;
+    *) echo '{"key":"AAA-1","fields":{"summary":"s","status":{"name":"To Do","statusCategory":{"key":"new"}}}}' ;;
+  esac
+}
+STUB
+  self_path="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  whole() {  # <refusal pattern>
+    local out rc=0
+    out=$(cd "$fx" && JI_REFUSE=$1 "$self_path" AAA-1 2>/dev/null) || rc=$?
+    printf '%s|%s' "$rc" "$( [[ -n "$out" ]] && jq -r .key <<<"$out")"
+  }
+  tap_is "an issue the site answers is printed whole" "$(whole '')" '0|AAA-1'
+  tap_is "an issue the site refuses prints nothing" "$(whole '*fields=*')" '1|'
+  tap_is "comments the site refuses print nothing" "$(whole '*/comment?*')" '1|'
+  tap_is "a worklog the site refuses prints nothing" "$(whole '*/worklog')" '1|'
   names=("the summary is a flat key" "an absent estimate is null"
          "the last 5 worklogs are kept" "the worklogs kept are the latest"
          "an empty timetracking stays an object" "the status category is kept"
@@ -186,6 +204,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     "$got_bare" "$want_bare"
   tap_is "a description over 128 KiB is kept whole" "$got_big" 200000
   tap_is "comments are read across pages" "$got_paged" 0,1,2
+  tap_is "a comment page the site refuses fails the read, and does not ask again" "$refused_rc" 1
   tap_is "an unknown flag is refused offline" "$flag_rc" 1
   tap_run "a call with no key prints the usage" grep -q '<issue-key>' <<<"$usage"
   tap_end
@@ -200,8 +219,8 @@ ISSUE="$1"
 source "$("$PF" --script atlassian_lib.sh)"
 BASE="${ATLASSIAN_SITE}/rest/api/2"
 
-ISSUE_JSON=$(read_or_fail "${BASE}/issue/${ISSUE}?fields=${FIELDS}")
-COMMENTS_JSON=$(read_comments "${BASE}/issue/${ISSUE}/comment")
-WORKLOG_JSON=$(read_or_fail "${BASE}/issue/${ISSUE}/worklog")
+ISSUE_JSON=$(atlassian_get "${BASE}/issue/${ISSUE}?fields=${FIELDS}") || exit 1
+COMMENTS_JSON=$(read_comments "${BASE}/issue/${ISSUE}/comment") || exit 1
+WORKLOG_JSON=$(atlassian_get "${BASE}/issue/${ISSUE}/worklog") || exit 1
 
 shape "$ISSUE_JSON" "$COMMENTS_JSON" "$WORKLOG_JSON"

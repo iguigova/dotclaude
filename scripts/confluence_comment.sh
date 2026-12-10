@@ -114,6 +114,10 @@ atlassian_curl() {
   [[ -z "$o" ]] && { echo '{"version":{"number":3}}'; return 0; }
   echo '{"id":"9","version":{"number":4},"_links":{"webui":"/c9"}}' > "$o"; printf 200
 }
+atlassian_get() {
+  [[ "${!#}" != */content/404\?* ]] || { echo "atlassian_lib.sh: HTTP 404 for ${!#}" >&2; return 75; }
+  atlassian_curl "$@"
+}
 STUB
   tap_is "a session that loaded draft posts the comment" \
     "$(cd "$gate_dir/p" && printf '<p>x</p>' | CLAUDE_CODE_SESSION_ID=ok DRAFT_GATE_DIR="$gate_dir" "$self" 42 2>/dev/null)" \
@@ -121,6 +125,10 @@ STUB
   tap_is "a session that loaded draft sends the edit" \
     "$(cd "$gate_dir/p" && printf '<p>x</p>' | CLAUDE_CODE_SESSION_ID=ok DRAFT_GATE_DIR="$gate_dir" "$self" --edit 7 2>/dev/null)" \
     "9 v4 https://example.invalid/wiki/c9"
+  st=0; err=$(cd "$gate_dir/p" && printf '<p>x</p>' | CLAUDE_CODE_SESSION_ID=ok DRAFT_GATE_DIR="$gate_dir" "$self" --edit 404 2>&1) || st=$?
+  tap_is "a comment the site will not show is not edited" "$st $err" \
+    "1 atlassian_lib.sh: HTTP 404 for https://example.invalid/wiki/rest/api/content/404?expand=version
+Cannot read comment 404"
   rm -rf "$gate_dir"
 }
 
@@ -157,7 +165,7 @@ if [[ -n "$EDIT" ]]; then
   # shellcheck source=atlassian_lib.sh
   source "$("$PF" --script atlassian_lib.sh)"
   BASE="${ATLASSIAN_SITE}/wiki"
-  VERSION="$(atlassian_curl "$BASE/rest/api/content/$EDIT?expand=version" \
+  VERSION="$(atlassian_get "$BASE/rest/api/content/$EDIT?expand=version" \
     | jq -er '.version.number')" \
     || { echo "Cannot read comment $EDIT" >&2; exit 1; }
   RESPONSE="$(mktemp)"

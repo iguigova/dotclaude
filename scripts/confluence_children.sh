@@ -10,6 +10,8 @@
 # Without --with-body, just {id, title, parent_id} — cheap inventory.
 # With --with-body, each entry also includes the `storage` representation.
 #
+# Exit 75, printing nothing, when the site does not answer a listing or a body.
+#
 # Examples:
 #   confluence_children.sh 2338029587                       # Tickets hub, one level
 #   confluence_children.sh 2338029587 --recurse             # full tree, no bodies
@@ -21,7 +23,7 @@ case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, "
 PF="$HOME/.claude/scripts/project_file.sh"
 
 # The walk is the contract, so the test runs this script against a stubbed
-# atlassian_curl: a two-level tree whose bodies are each over 128 KiB, the
+# read, which refuses any URL matching $STUB_REFUSE: a two-level tree whose bodies are each over 128 KiB, the
 # kernel's cap on one argument, so a body passed to jq as an argument fails it.
 if [[ "${1:-}" == "--self-test" ]]; then
   fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
@@ -41,12 +43,22 @@ atlassian_curl() {
     *expand=body.storage) jq -Rs '{body: {storage: {value: .}}}' < "$PWD/body" ;;
   esac
 }
+atlassian_get() {
+  # shellcheck disable=SC2053  # the refusal is a glob on purpose
+  [[ -z "${STUB_REFUSE:-}" || "$1" != $STUB_REFUSE ]] || { echo "atlassian_lib.sh: HTTP 500 for $1" >&2; return 75; }
+  atlassian_curl "$@"
+}
 STUB
   cd "$fx" || exit 2
   flat=$("$self" 1 | jq -c 'map([.id, .parent_id])')
   tree=$("$self" 1 --recurse | jq -c 'map([.id, .parent_id])')
   bodies=$("$self" 1 --recurse --with-body \
     | jq -c 'map([.id, .title, (.body | length)])') || bodies="exit $?"
+  refused() {  # <pattern> <arg…> → "<exit>|<stdout>"
+    local out rc=0
+    out=$(STUB_REFUSE=$1 "$self" "${@:2}" 2>/dev/null) || rc=$?
+    printf '%s|%s' "$rc" "$out"
+  }
   want_flat='[["2","1"],["3","1"]]'
   want_tree='[["2","1"],["3","1"],["4","2"]]'
   want_bodies='[["2","a",200000],["3","b\tc",200000],["4","d",200000]]'
@@ -54,6 +66,9 @@ STUB
   tap_is "--recurse lists the children's children" "$tree" "$want_tree"
   tap_is "each body over 128 KiB is inlined, and a tab in a title is kept" \
     "$bodies" "$want_bodies"
+  tap_is "a body the site refuses is no answer, never an empty body" \
+    "$(refused '*/3?expand=body.storage' 1 --recurse --with-body)" '75|'
+  tap_is "a listing the site refuses is no answer" "$(refused '*/2/child/page*' 1 --recurse)" '75|'
   tap_end
 fi
 
@@ -91,9 +106,19 @@ BASE="${ATLASSIAN_SITE}/wiki/rest/api/content"
 # steps as lines on a pipe and are assembled once at the end: a page list or a
 # body passed back to jq as an argument fails past the kernel's 128 KiB cap.
 list_children () {
-  local pid="$1"
-  atlassian_curl "${BASE}/${pid}/child/page?limit=200" \
-    | jq -c --arg pid "$pid" '.results[] | {id: .id, title: .title, parent_id: $pid}'
+  local pid="$1" listing
+  listing=$(atlassian_get "${BASE}/${pid}/child/page?limit=200") || return 75
+  jq -c --arg pid "$pid" '.results[] | {id: .id, title: .title, parent_id: $pid}' <<<"$listing"
+}
+
+# Each page line on stdin with its storage body added, or 75 at the first body
+# the site does not answer.
+with_bodies() {
+  local page view
+  while IFS= read -r page; do
+    view=$(atlassian_get "${BASE}/$(jq -r '.id' <<<"$page")?expand=body.storage") || return 75
+    jq -c --argjson page "$page" '$page + {body: (.body.storage.value // "")}' <<<"$view"
+  done
 }
 
 # BFS; every child page is one line of $pages.
@@ -108,7 +133,7 @@ while [[ ${#queue[@]} -gt 0 ]]; do
   [[ "$visited" == *" $current "* ]] && continue
   visited+="$current "
 
-  children=$(list_children "$current")
+  children=$(list_children "$current") || exit 75
   [[ -n "$children" ]] || continue
   printf '%s\n' "$children" >> "$pages"
 
@@ -118,10 +143,8 @@ while [[ ${#queue[@]} -gt 0 ]]; do
 done
 
 if [[ "$WITH_BODY" -eq 1 ]]; then
-  while IFS= read -r page; do
-    atlassian_curl "${BASE}/$(jq -r '.id' <<<"$page")?expand=body.storage" \
-      | jq -c --argjson page "$page" '$page + {body: (.body.storage.value // "")}'
-  done < "$pages" | jq -s '.'
+  bodies=$(with_bodies < "$pages") || exit 75
+  jq -s '.' <<<"$bodies"
 else
   jq -s '.' "$pages"
 fi

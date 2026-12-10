@@ -123,8 +123,8 @@ print(json.dumps(d))' "$1"
 # the project lacks exits 2, listing its types.
 type_line() {  # <name|id>
   local types
-  types=$(atlassian_curl "${ATLASSIAN_SITE}/rest/api/3/issue/createmeta/${PROJECT}/issuetypes" | answer issueTypes) \
-    || return 1
+  types=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/3/issue/createmeta/${PROJECT}/issuetypes") \
+    && types=$(answer issueTypes <<<"$types") || return 1
   TYPE_ARG="$1" PROJECT="$PROJECT" python3 -c '
 import json, os, sys
 types = json.load(sys.stdin)["issueTypes"]
@@ -139,8 +139,8 @@ print(hit[0]["id"] + "\t" + hit[0]["name"])' <<<"$types"
 # fields_of — the type's createmeta fields as [{fieldId, name, required, allowed}].
 fields_of() {  # <type id>
   local fields
-  fields=$(atlassian_curl "${ATLASSIAN_SITE}/rest/api/3/issue/createmeta/${PROJECT}/issuetypes/$1" | answer fields) \
-    || return 1
+  fields=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/3/issue/createmeta/${PROJECT}/issuetypes/$1") \
+    && fields=$(answer fields <<<"$fields") || return 1
   python3 -c '
 import json, sys
 print(json.dumps([{"fieldId": f["fieldId"], "name": f["name"], "required": f["required"],
@@ -195,6 +195,10 @@ atlassian_curl() {
     */createmeta/*/issuetypes/*) cat "$JC_FIELDS" ;;
     */rest/api/2/issue) printf '%s' "$data" > "$JC_BODY"; cat "$JC_CREATE" ;;
   esac
+}
+atlassian_get() {
+  [[ "${!#}" != */GONE/* ]] || { echo "atlassian_lib.sh: HTTP 404 for ${!#}: gone" >&2; return 75; }
+  atlassian_curl "$@"
 }
 STUB
   printf '#!/usr/bin/env bash\ncat > "$JC_DOR_IN"; echo "$*" > "$JC_DOR_ARGS"\nprintf "%%s\\n" "${JC_DOR_OUT:-pass   x}"\nexit "${JC_DOR_EXIT:-0}"\n' > "$s/jira_dor.py"
@@ -277,6 +281,9 @@ self_test_refusals() {
     $'jira_create: no issue type \'Nonesuch\' in XYZ; its types: Bug, Task, Epic\nexit 2'
   tap_is "a project Jira does not show is Jira's own error, exit 1" \
     "$(printf x | jc --project NOPE --type Bug --summary S 2>&1; echo "exit $?")" $'jira_create: No project NOPE.\nexit 1'
+  tap_is "a read the site refuses stops the create, naming its status, exit 1" \
+    "$(printf x | jc --project GONE --type Bug --summary S 2>&1; echo "exit $?")" \
+    $'atlassian_lib.sh: HTTP 404 for https://example.invalid/rest/api/3/issue/createmeta/GONE/issuetypes: gone\nexit 1'
   cp "$JC_FIELDS" "$JC_FIELDS.kept" && printf '%s' '{"errors":{"x":"y"}}' > "$JC_FIELDS"
   tap_is "a field list Jira will not give stops the create, exit 1" \
     "$(printf x | jc --project XYZ --type Bug --summary S 2>&1; echo "exit $?")" $'jira_create: {"errors": {"x": "y"}}\nexit 1'

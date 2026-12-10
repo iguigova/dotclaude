@@ -24,14 +24,18 @@ them. It reads with the project's ``.secrets/slack-token`` (read and history
 scopes only); ``SLACK_READ_TOKEN`` names another file.
 """
 import argparse
+import contextlib
 import datetime
+import io
+import os
 import re
 import sys
 from pathlib import Path
+from unittest import mock
 
 import slack_lib
 from slack_lib import SlackError, pages, parse_link, read
-from tap import Tap
+from tap import Tap, scratch
 
 MENTION = re.compile(r'<@([A-Z0-9]+)>')
 
@@ -125,7 +129,7 @@ def refused_file(f, status):
     return f'{f.get("name", "file")} (not downloaded: HTTP {status})'
 
 
-def read(link, out):
+def read_thread(link, out):
     channel, ts = parse_link(link)
     info = read('conversations.info', {'channel': channel})['channel']
     messages = replies(channel, ts)
@@ -185,8 +189,31 @@ def name_of(answer):
         read = saved
 
 
+def thread_read(link):
+    """thread.md as reading link writes it, Slack answering from fixtures."""
+    answers = (b'{"ok": true, "channel": {"name": "product"}}',
+               b'{"ok": true, "messages": [{"user": "U1", "ts": "1.000001", "text": "Hi"}]}',
+               b'{"ok": true, "user": {"real_name": "Ann"}}')
+    with scratch() as d:
+        token = Path(d) / 'token'
+        token.write_text('r-token\n')
+        try:
+            with (mock.patch.dict(os.environ, SLACK_READ_TOKEN=str(token)),
+                  slack_lib.self_test_slack(*answers),
+                  contextlib.redirect_stdout(io.StringIO())):
+                read_thread(link, d)
+        except SlackError as raised:
+            return f'raised: {raised}'
+        return (Path(d) / 'thread.md').read_text()
+
+
+def first_heading(md):
+    """The first message heading in md, else md itself."""
+    return next((line for line in md.splitlines() if line.startswith('## ')), md)
+
+
 def self_test():
-    base = 'https://x.slack.com/archives/C00000000/p1792703410430689'
+    base ='https://x.slack.com/archives/C00000000/p1792703410430689'
     msgs = [{'user': 'U1', 'ts': '1792703410.430689',
              'text': 'Hi <@U2>', 'files': [{'id': 'F1', 'name': 'a.png'}]},
             {'user': 'U2', 'ts': '1792703411.000100', 'text': 'Yes'}]
@@ -243,6 +270,8 @@ def self_test():
           safe_name('../../etc/passwd'))
     check('a file name keeps no shell characters', 'a_b_.png',
           safe_name('a b$.png'))
+    check('a permalink is read into thread.md through Slack',
+          '## Ann — ts 1.000001 — 1970-01-01 00:00 UTC', first_heading(thread_read(base)))
     return SELF_TEST.end()
 
 
@@ -260,7 +289,7 @@ def main():
     if not args.link or not args.out:
         parser.error('give PERMALINK --out DIR')
     try:
-        return read(args.link, args.out)
+        return read_thread(args.link, args.out)
     except SlackError as error:
         print(f'slack_thread: {error}', file=sys.stderr)
         return 1

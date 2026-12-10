@@ -171,6 +171,7 @@ STUB
   cat > "$fx/p/.claude/helpers/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid
 atlassian_curl() { jq -n --rawfile v "$PM_RENDERED" '{body:{view:{value:$v}}}'; }
+atlassian_get() { [[ -z "${PM_READ_FAIL:-}" ]] || { echo "atlassian_lib.sh: HTTP 500" >&2; return 75; }; atlassian_curl "$@"; }
 STUB
   chmod +x "$fx/p/.claude/helpers/confluence_create.sh" "$fx/p/.claude/helpers/jira_comment.sh"
   mv "$fx/p/.claude/helpers" "$fx/p/.claude/scripts"
@@ -236,6 +237,12 @@ STUB
   check "and no comment is posted" 'true' "$([[ ! -s "$PM_COMMENT_BODY" ]] && echo true || echo false)"
 
   rendered_fixture > "$PM_RENDERED"
+  out=$(PM_READ_FAIL=1 "$self" --ticket XYZ-1 --title "XYZ-1: Gates stuck" "$fx/full.html" 2>&1); st=$?
+  check "a page that cannot be read back fails the run" 1 "$st"
+  check "and says so, not that a section is missing" 'true' \
+    "$(grep -q 'was created but could not be read back' <<<"$out" && echo true || echo false)"
+  check "and no comment is posted after it either" 'true' "$([[ ! -s "$PM_COMMENT_BODY" ]] && echo true || echo false)"
+
   printf '{}' > "$PM_COMMENT_RESP"
   out=$("$self" --ticket XYZ-1 --title "XYZ-1: Gates stuck" "$fx/full.html" 2>&1); st=$?
   check "a comment that returns no id fails the run" 1 "$st"
@@ -299,8 +306,10 @@ source "$AUTH"
 VIEW=$(mktemp)
 trap 'rm -f "$VIEW"' EXIT
 
-atlassian_curl "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=body.view" \
-  | jq -r '.body.view.value' > "$VIEW"
+RENDERED=$(atlassian_get "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=body.view") || {
+  echo "Page ${PAGE_URL} was created but could not be read back; check it renders, then comment the link on ${TICKET}." >&2
+  exit 1; }
+jq -r '.body.view.value' <<<"$RENDERED" > "$VIEW"
 GAPS=$(missing_sections "$VIEW")
 if [[ -n "$GAPS" ]]; then
   printf 'Page %s was created but does not render these sections:\n%s\n' \

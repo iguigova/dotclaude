@@ -69,7 +69,7 @@ case "${1:-}" in
     [[ "$DRY_RUN" -eq 1 ]] && { echo "GET $path"; exit 0; }
     # shellcheck source=atlassian_lib.sh
     source "$AUTH_LIB"
-    atlassian_curl -sf "${ATLASSIAN_SITE}${path}" | jq -r '.fields.attachment[] | "\(.id) \(.filename)"'
+    atlassian_get "${ATLASSIAN_SITE}${path}" | jq -r '.fields.attachment[] | "\(.id) \(.filename)"'
     exit 0 ;;
   --delete)
     shift

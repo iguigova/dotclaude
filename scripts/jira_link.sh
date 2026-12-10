@@ -66,6 +66,7 @@ atlassian_curl() {
       {"id":"903","type":{"name":"Blocks"},"inwardIssue":{"key":"ABC-1"}}]}}' ;;
   esac
 }
+atlassian_get() { atlassian_curl "$@"; }
 STUB
   export JL_POSTED="$fx/posted.json" JL_STATUS=201
   jl() { (cd "$fx" && "$self" "$@"); }
@@ -129,7 +130,7 @@ PHRASE="${*:2:$#-2}"
 # shellcheck source=atlassian_lib.sh
 source "$("$PF" --script atlassian_lib.sh)"
 
-TYPES=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issueLinkType") \
+TYPES=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/issueLinkType") \
   || { echo "Cannot read the link types" >&2; exit 1; }
 
 # One row per type the phrase names: name, outward phrase, and which side of
@@ -155,7 +156,7 @@ else INWARD="$TO" OUTWARD_KEY="$FROM"; fi
 
 if [[ "$DELETE" -eq 1 ]]; then
   # On the inward issue, the link carries the other side as outwardIssue.
-  LINK_ID=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issue/${INWARD}?fields=issuelinks" \
+  LINK_ID=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/issue/${INWARD}?fields=issuelinks" \
     | jq -r --arg t "$TYPE" --arg o "$OUTWARD_KEY" \
       'first(.fields.issuelinks[] | select(.type.name == $t and .outwardIssue.key == $o) | .id) // empty') \
     || { echo "Cannot read the links of $INWARD" >&2; exit 1; }

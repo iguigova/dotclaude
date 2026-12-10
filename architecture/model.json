@@ -55,7 +55,7 @@
     {
       "name": "service adapters", "by_name": true,
       "purpose": "One script per action on an outside system: Jira, Confluence, GitHub, Slack and the browser logins.",
-      "shares": "atlassian_lib.sh reads the site and token for every Jira and Confluence script; gh_pr_ref.py is the one parser of a PR reference; slack_lib.py is the one Slack client, and retries only a read.",
+      "shares": "atlassian_lib.sh reads the site and token for every Jira and Confluence script, and atlassian_get is the one read, which stops on any status but 2xx; gh_pr_ref.py is the one parser of a PR reference; slack_lib.py is the one Slack client, and retries only a read.",
       "state": ["/tmp/gh-pr-review-<uid>/<owner>-<repo>-<number>/"],
       "scripts": [
         "atlassian_lib.sh",

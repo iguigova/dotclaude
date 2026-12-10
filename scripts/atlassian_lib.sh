@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Source this to get ATLASSIAN_SITE, JIRA_USER, JIRA_TOKEN, and the atlassian_curl
-# helper.
+# and atlassian_get helpers.
 #
 # Source it by name, so a project's own copy wins:
 #   source "$(~/.claude/scripts/project_file.sh --script atlassian_lib.sh)"
@@ -8,7 +8,18 @@
 # Then call:
 #   atlassian_curl "${ATLASSIAN_SITE}/rest/api/3/issue/XYZ-1234"
 #
-# The function adds basic-auth + Accept: application/json automatically.
+# The function adds basic-auth + Accept: application/json automatically. It
+# returns what the site sent whatever the HTTP status, so it serves a caller that
+# reads the status itself (-w '%{http_code}'): a write, a read that branches on
+# one status, and a download to a file (-f -o), whose bytes a shell variable
+# cannot hold.
+#
+# Every other read uses atlassian_get, which takes the same arguments:
+#   body=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/3/issue/XYZ-1234") || exit 75
+#
+# It prints the body of a 2xx answer. Any other status, or a site it could not
+# reach, returns 75 and names the status and the start of the answer on stderr,
+# so an error page never reaches the caller as data.
 #
 # Executed rather than sourced, it takes one argument, --self-test, which sources
 # a copy against a fixture site, fixture secrets and a curl that prints its
@@ -63,6 +74,30 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
       >/dev/null 2>&1 || rc=$?
     tap_is "a missing $secret fails the source" "$rc" 1
   done
+  printf 'https://example.invalid\n' > "$fx/.claude/atlassian_site"
+  printf 'me@example.invalid\n' > "$fx/.secrets/jira-email"
+  printf 'tok\n' > "$fx/.secrets/jira-token"
+  # A curl that answers $AG_BODY with status $AG_CODE and exits $AG_EXIT.
+  mkdir -p "$fx/get"
+  printf '#!/bin/sh\nprintf "%%s\\n%%s" "$AG_BODY" "$AG_CODE"\nexit "${AG_EXIT:-0}"\n' > "$fx/get/curl"
+  chmod +x "$fx/get/curl"
+  # shellcheck disable=SC2016  # expanded by the inner shell, after the source
+  get='source "$1" || exit 9; atlassian_get "$ATLASSIAN_SITE/x"'
+  ag() {  # <body> <code> <curl exit> → "<exit>|<stdout>", stderr in $fx/err
+    local out rc=0
+    out=$(cd "$fx" && AG_BODY=$1 AG_CODE=$2 AG_EXIT=$3 HOME="$fx/home" PATH="$fx/get:$PATH" \
+      bash -c "$get" _ "$fx/.claude/scripts/atlassian_lib.sh" 2>"$fx/err") || rc=$?
+    printf '%s|%s' "$rc" "$out"
+  }
+  tap_is "atlassian_get prints the body of a 200" "$(ag '{"a":1}' 200 0)" '0|{"a":1}'
+  tap_is "and of any other 2xx" "$(ag '' 204 0)" '0|'
+  tap_is "a 404 is no answer, and nothing reaches stdout" "$(ag '{"errorMessages":["gone"]}' 404 0)" '75|'
+  tap_run "and stderr names the status and what the site said" \
+    grep -qF 'HTTP 404 for https://example.invalid/x: {"errorMessages":["gone"]}' "$fx/err"
+  tap_is "a redirect is no answer" "$(ag 'moved' 302 0)" '75|'
+  tap_is "a site it could not reach is no answer" "$(ag '' 000 7)" '75|'
+  tap_run "and stderr says it was not reached" \
+    grep -qF 'could not reach https://example.invalid/x' "$fx/err"
   tap_end
 fi
 
@@ -85,4 +120,16 @@ export JIRA_USER JIRA_TOKEN
 
 atlassian_curl() {
   curl -s -u "${JIRA_USER}:${JIRA_TOKEN}" -H "Accept: application/json" "$@"
+}
+
+# atlassian_get — the body of a GET answered 2xx; otherwise 75, naming the
+# status and the start of the answer on stderr.
+atlassian_get() {  # <curl args…>
+  local out code
+  out=$(atlassian_curl -w '\n%{http_code}' "$@") \
+    || { echo "atlassian_lib.sh: could not reach ${*: -1}" >&2; return 75; }
+  code=${out##*$'\n'} out=${out%$'\n'*}
+  [[ "$code" == 2?? ]] \
+    || { echo "atlassian_lib.sh: HTTP $code for ${*: -1}: ${out:0:500}" >&2; return 75; }
+  printf '%s\n' "$out"
 }

@@ -40,7 +40,7 @@ plain_name() {  # <title>
 # One "<title>\t<download path>" line per attachment, or exit 75.
 attachments() {  # <id>
   local listing
-  listing=$(atlassian_curl "${ATLASSIAN_SITE}/wiki/rest/api/content/$1/child/attachment?limit=200") \
+  listing=$(atlassian_get "${ATLASSIAN_SITE}/wiki/rest/api/content/$1/child/attachment?limit=200") \
     || { echo "confluence_download: listing the attachments of $1 failed" >&2; return 75; }
   jq -er '.results[] | [.title, ._links.download] | @tsv' <<<"$listing" 2>/dev/null \
     || { echo "confluence_download: no attachment listing for $1:" >&2; head -3 <<<"$listing" >&2; return 75; }
@@ -76,7 +76,8 @@ if [[ "${1:-}" == "--self-test" ]]; then
   mkdir -p "$fx/.claude/scripts"
   tap_project "$fx"
   # The stub serves $STUB_LIST for a listing and writes the URL it was asked
-  # into the -o file for a download, failing a URL that holds "broken".
+  # into the -o file for a download, failing a URL that holds "broken"; a read
+  # of content 404 answers that status.
   cat > "$fx/.claude/scripts/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid
 atlassian_curl() {
@@ -85,6 +86,10 @@ atlassian_curl() {
   while [[ $# -gt 0 ]]; do [[ "$1" == -o ]] && out=$2; shift; done
   [[ "$url" == *broken* ]] && return 22
   if [[ -n "$out" ]]; then printf '%s' "$url" > "$out"; else cat "$STUB_LIST"; fi
+}
+atlassian_get() {
+  [[ "${!#}" != */content/404/* ]] || { echo "atlassian_lib.sh: HTTP 404 for ${!#}" >&2; return 75; }
+  atlassian_curl "$@"
 }
 STUB
   cd "$fx" || exit 2
@@ -105,6 +110,7 @@ $fx/all/c.txt"
     "$one" "$fx/one/c.txt"
   tap_is "only the named file lands" "$(ls "$fx/one")" "c.txt"
   tap_is "a run that writes what was asked exits 0" "$(run 7 "$fx/ok" c.txt)" 0
+  tap_is "a listing the site refuses is no answer" "$(run 404 "$fx/gone")" 75
   tap_is "a name no attachment has is refused" "$(run 7 "$fx/none" nope.pdf)" 1
   tap_is "a reference with no id is a usage error" "$(run Foo "$fx/x")" 2
   tap_is "a missing folder is a usage error" "$(run 7)" 2

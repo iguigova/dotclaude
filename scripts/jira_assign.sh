@@ -48,6 +48,7 @@ atlassian_curl() {
     */issue/ABC-*/assignee) printf '%s' "$data" > "$JA_PUT"; printf '%s' "$JA_STATUS" ;;
   esac
 }
+atlassian_get() { atlassian_curl "$@"; }
 STUB
   export JA_PUT="$fx/put.json" JA_STATUS=204
   ja() { (cd "$fx" && "$self" "$@"); }
@@ -103,14 +104,14 @@ source "$("$PF" --script atlassian_lib.sh)"
 ENDPOINT="/rest/api/2/issue/${KEY}/assignee"
 
 if [[ "$IF_UNASSIGNED" -eq 1 ]]; then
-  HOLDER=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issue/${KEY}?fields=assignee" \
+  HOLDER=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/issue/${KEY}?fields=assignee" \
     | jq -r '.fields.assignee.displayName // empty') \
     || { echo "Cannot read the assignee of $KEY" >&2; exit 1; }
   if [[ -n "$HOLDER" ]]; then echo "$KEY: kept, assigned to $HOLDER"; exit 0; fi
 fi
 
 if [[ "$WHO" == me ]]; then
-  MYSELF=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/myself") \
+  MYSELF=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/myself") \
     || { echo "Cannot read the token's own account" >&2; exit 1; }
   ACCOUNT=$(jq -r .accountId <<<"$MYSELF") NAME=$(jq -r .displayName <<<"$MYSELF")
 else

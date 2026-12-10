@@ -83,7 +83,11 @@ self_test() {
   tap_project "$fx"
   printf '#!/usr/bin/env bash\ncat "$JR_ISSUE"\n' > "$fx/.claude/scripts/jira_issue.sh"
   chmod +x "$fx/.claude/scripts/jira_issue.sh"
-  printf 'ATLASSIAN_SITE=https://example.invalid\natlassian_curl() { cat "$JR_CONFIG"; }\n' > "$fx/.claude/scripts/atlassian_lib.sh"
+  cat > "$fx/.claude/scripts/atlassian_lib.sh" <<'STUB'
+ATLASSIAN_SITE=https://example.invalid
+atlassian_curl() { cat "$JR_CONFIG"; }
+atlassian_get() { [[ -z "${JR_FAIL:-}" ]] || { echo "atlassian_lib.sh: HTTP 401" >&2; return 75; }; atlassian_curl "$@"; }
+STUB
   export JR_ISSUE="$fx/issue.json" JR_CONFIG="$fx/config.json"
   printf '%s' "$live" > "$JR_ISSUE"
   printf '{"timeTrackingConfiguration":{"workingHoursPerDay":8,"workingDaysPerWeek":5}}' > "$JR_CONFIG"
@@ -98,6 +102,8 @@ self_test() {
     'true'
   tap_is "the wrong number of arguments is a usage error" "$("$self" ABC-1 >/dev/null 2>&1; echo $?)" \
     1
+  tap_like "a configuration the site will not give is no answer, and says so" \
+    "$(JR_FAIL=1 "$self" ABC-1 2h 2>&1; echo "exit $?")" '*configuration could not be read*exit 1'
   # Assuming an eight-hour day would silently rewrite a burndown on an instance
   # configured otherwise.
   printf '{"timeTrackingConfiguration":{}}' > "$JR_CONFIG"
@@ -117,7 +123,9 @@ source "$("$PF" --script atlassian_lib.sh)"
 BASE="${ATLASSIAN_SITE}/rest/api/3"
 
 ISSUE_JSON=$("$("$PF" --script jira_issue.sh)" "$1")
-CONFIG=$(atlassian_curl "${BASE}/configuration")
+CONFIG=$(atlassian_get "${BASE}/configuration") || {
+  echo "jira_remaining.sh: ${BASE}/configuration could not be read" >&2
+  exit 1 ; }
 HPD=$(jq -er '.timeTrackingConfiguration.workingHoursPerDay' <<<"$CONFIG") || {
   echo "jira_remaining.sh: no workingHoursPerDay at ${BASE}/configuration; refusing to assume one" >&2
   exit 1 ; }

@@ -61,6 +61,7 @@ atlassian_curl() {
         {"id":"51","name":"Block","to":{"name":"Blocked"}}]}'; fi ;;
   esac
 }
+atlassian_get() { atlassian_curl "$@"; }
 STUB
   export JT_POSTED="$fx/posted.json" JT_STATUS=204
   jt() { (cd "$fx" && "$self" "$@"); }
@@ -111,7 +112,7 @@ WANT="$*"
 source "$("$PF" --script atlassian_lib.sh)"
 ENDPOINT="/rest/api/2/issue/${KEY}/transitions"
 
-OFFERED=$(atlassian_curl -f "${ATLASSIAN_SITE}${ENDPOINT}") \
+OFFERED=$(atlassian_get "${ATLASSIAN_SITE}${ENDPOINT}") \
   || { echo "Cannot read the transitions of $KEY" >&2; exit 1; }
 
 if [[ "$LIST" -eq 1 ]]; then
@@ -119,7 +120,7 @@ if [[ "$LIST" -eq 1 ]]; then
   exit 0
 fi
 
-FROM=$(atlassian_curl -f "${ATLASSIAN_SITE}/rest/api/2/issue/${KEY}?fields=status" | jq -r '.fields.status.name') \
+FROM=$(atlassian_get "${ATLASSIAN_SITE}/rest/api/2/issue/${KEY}?fields=status" | jq -r '.fields.status.name') \
   || { echo "Cannot read the status of $KEY" >&2; exit 1; }
 # No transition leads to the status an issue is in, so a retry after the move
 # landed would find none: an issue already there is done.

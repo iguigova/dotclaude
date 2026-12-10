@@ -109,13 +109,31 @@ self_test() {
   [[ "$st" -eq 1 && "$err" == draft_gate:* ]] \
     && tap_ok "a session that has loaded neither draft nor normative is refused before anything is sent" \
     || tap_not_ok "a session that has loaded neither draft nor normative is refused before anything is sent" "$st $err"
-  # A fixture project whose atlassian_lib.sh is a stub that finds no parent, so nothing leaves the machine.
+  # A fixture project whose atlassian_lib.sh is a stub, so nothing leaves the machine:
+  # page 2 is in space SP, any other page is not found, and a title search answers 500.
   mkdir -p "$dir/p/.claude/scripts"; echo '["normative"]' > "$dir/ok.json"
   tap_project "$dir/p"
-  printf '%s\n' 'ATLASSIAN_SITE=https://example.invalid' 'atlassian_curl() { echo "{}"; }' \
-    > "$dir/p/.claude/scripts/atlassian_lib.sh"
+  cat > "$dir/p/.claude/scripts/atlassian_lib.sh" <<'STUB'
+# shellcheck shell=bash
+ATLASSIAN_SITE=https://example.invalid
+atlassian_curl() {
+  case "${!#}" in
+    */content/2\?expand=space) echo '{"space":{"key":"SP"}}' ;;
+    */content) echo '{"statusCode":500}' ;;
+    *) echo '{}' ;;
+  esac
+}
+atlassian_get() {
+  [[ "${!#}" != */content ]] || { echo "atlassian_lib.sh: HTTP 500 for ${!#}" >&2; return 75; }
+  atlassian_curl "$@"
+}
+STUB
   st=0; err=$(cd "$dir/p" && CLAUDE_CODE_SESSION_ID=ok DRAFT_GATE_DIR="$dir" "$self" --parent 1 --title T "$dir/good.html" 2>&1 >/dev/null) || st=$?
   tap_is "a session that loaded normative goes on to look up the parent" "$st $err" "1 Parent page 1 not found"
+  st=0; err=$(cd "$dir/p" && "$self" --dry-run --parent 2 --title T "$dir/good.html" 2>&1 >/dev/null) || st=$?
+  tap_is "a title search the site refuses stops the create, so no page is made twice" "$st $err" \
+    "1 atlassian_lib.sh: HTTP 500 for https://example.invalid/wiki/rest/api/content
+Could not check SP for a page titled \"T\""
   local bad
   for bad in "two words" "a:b" ""; do
     tap_fails "the label '$bad' is refused" \
@@ -172,13 +190,15 @@ PARENT_ID=$(page_id_of "$PARENT")
 source "$("$PF" --script atlassian_lib.sh)"
 BASE="${ATLASSIAN_SITE}/wiki"
 
-SPACE_KEY=$(atlassian_curl "${BASE}/rest/api/content/${PARENT_ID}?expand=space" \
-  | jq -r '.space.key // empty')
+PARENT_JSON=$(atlassian_get "${BASE}/rest/api/content/${PARENT_ID}?expand=space") \
+  || { echo "Could not read parent page ${PARENT_ID}" >&2; exit 1; }
+SPACE_KEY=$(jq -r '.space.key // empty' <<<"$PARENT_JSON")
 [[ -n "$SPACE_KEY" ]] || { echo "Parent page ${PARENT_ID} not found" >&2; exit 1; }
 
-EXISTING=$(atlassian_curl -G "${BASE}/rest/api/content" \
-  --data-urlencode "spaceKey=${SPACE_KEY}" --data-urlencode "title=${TITLE}" \
-  | jq -r '.results[0].id // empty')
+FOUND=$(atlassian_get -G --data-urlencode "spaceKey=${SPACE_KEY}" --data-urlencode "title=${TITLE}" \
+  "${BASE}/rest/api/content") \
+  || { echo "Could not check ${SPACE_KEY} for a page titled \"${TITLE}\"" >&2; exit 1; }
+EXISTING=$(jq -r '.results[0].id // empty' <<<"$FOUND")
 if [[ -n "$EXISTING" ]]; then
   echo "A page titled \"${TITLE}\" already exists in ${SPACE_KEY}: ${BASE}/pages/viewpage.action?pageId=${EXISTING}" >&2
   exit 1

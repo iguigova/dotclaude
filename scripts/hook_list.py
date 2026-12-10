@@ -14,12 +14,13 @@ script's own header, less a leading "<script> — ". The doc holds the list betw
 <!-- hooks:begin --> and <!-- hooks:end -->, so what a page says a gate does is
 what the gate says it does, and selftest.sh refuses a page that has drifted.
 
-The tree is the doc's folder: its settings.json and the scripts under it, each
-named by its path in the tree. With no doc, it is the folder above this script.
+The tree is the nearest folder at or above the doc that holds a settings.json:
+that file and the scripts under the folder, each named by its path in the tree.
+With no doc, it is the folder above this script.
 A command that names no script under $HOME/.claude/ is listed as it is written.
 
-Exit 0 listed, written or in step; 1 the doc has drifted, or holds no markers;
-2 usage.
+Exit 0 listed, written or in step; 1 the doc has drifted, holds no markers,
+or has no settings.json above it; 2 usage.
 """
 import ast
 import contextlib
@@ -32,7 +33,7 @@ from pathlib import Path
 from tap import Tap
 
 TREE = Path(__file__).resolve().parent.parent
-BEGIN, END = '<!-- hooks:begin -->', '<!-- hooks:end -->'
+HOOKS = ('<!-- hooks:begin -->', '<!-- hooks:end -->')
 SCRIPT_RE = re.compile(r'^\$HOME/\.claude/(\S+)\s*(.*)$')
 
 
@@ -87,23 +88,40 @@ def listing(tree):
     return '\n'.join(lines)
 
 
-def block_of(doc):
-    """The text between the markers, or None when the doc holds no pair."""
-    m = re.search(re.escape(BEGIN) + r'\n(.*?)\n?' + re.escape(END), doc, re.S)
+def block_of(markers, doc):
+    """The text between a pair of markers, or None when the doc holds no such pair."""
+    begin, end = markers
+    m = re.search(re.escape(begin) + r'\n(.*?)\n?' + re.escape(end), doc, re.S)
     return m.group(1).strip('\n') if m else None
 
 
-def written(doc, text):
-    """The doc with its list replaced by text."""
-    return re.sub(re.escape(BEGIN) + r'.*?' + re.escape(END),
-                  lambda _: f'{BEGIN}\n{text}\n{END}', doc, count=1, flags=re.S)
+def written(markers, doc, text):
+    """The doc with the text between a pair of markers replaced by text."""
+    begin, end = markers
+    return re.sub(re.escape(begin) + r'.*?' + re.escape(end),
+                  lambda _: f'{begin}\n{text}\n{end}', doc, count=1, flags=re.S)
+
+
+def tree_of(doc_path):
+    """The nearest folder at or above the doc that holds a settings.json, or None."""
+    folder = Path(doc_path).resolve().parent
+    return next((d for d in (folder, *folder.parents) if (d / 'settings.json').is_file()), None)
+
+
+def unlistable(doc_path):
+    """Why the doc cannot hold the list, or None when it can."""
+    if tree_of(doc_path) is None:
+        return f'{doc_path} has no settings.json in its folder or above it'
+    if block_of(HOOKS, Path(doc_path).read_text()) is None:
+        return f'{doc_path} holds no {HOOKS[0]} … {HOOKS[1]} pair'
+    return None
 
 
 def check(doc_path):
-    want, got = listing(Path(doc_path).resolve().parent), block_of(Path(doc_path).read_text())
-    if got is None:
-        print(f'hook_list.py: {doc_path} holds no {BEGIN} … {END} pair', file=sys.stderr)
+    if why := unlistable(doc_path):
+        print(f'hook_list.py: {why}', file=sys.stderr)
         return 1
+    want, got = listing(tree_of(doc_path)), block_of(HOOKS, Path(doc_path).read_text())
     if got != want:
         print(f'hook_list.py: {doc_path} lists the hooks differently; '
               f'run hook_list.py --write {doc_path}\nwant:\n{want}\ngot:\n{got}', file=sys.stderr)
@@ -113,11 +131,11 @@ def check(doc_path):
 
 
 def write(doc_path):
-    doc = Path(doc_path).read_text()
-    if block_of(doc) is None:
-        print(f'hook_list.py: {doc_path} holds no {BEGIN} … {END} pair', file=sys.stderr)
+    if why := unlistable(doc_path):
+        print(f'hook_list.py: {why}', file=sys.stderr)
         return 1
-    Path(doc_path).write_text(written(doc, listing(Path(doc_path).resolve().parent)))
+    doc = Path(doc_path).read_text()
+    Path(doc_path).write_text(written(HOOKS, doc, listing(tree_of(doc_path))))
     return 0
 
 
@@ -144,8 +162,8 @@ def main(argv):
 def self_test():
     t = Tap()
     with tempfile.TemporaryDirectory() as tmp:
-        tree = Path(tmp)
-        (tree / 'scripts').mkdir()
+        tree = Path(tmp) / 'tree'
+        (tree / 'scripts').mkdir(parents=True)
         (tree / 'scripts' / 'g.py').write_text('"""g.py — no step runs\nunread. Ever.\n\nMore.\n"""\n')
         (tree / 'scripts' / 'h.sh').write_text('#!/usr/bin/env bash\n# SessionEnd hook: the end hook\n# for each session\n#\n# More.\nset -u\n')
         (tree / 's.sh').write_text('#!/usr/bin/env bash\n# s.sh — a script beside scripts/.\nset -u\n')
@@ -163,17 +181,23 @@ def self_test():
         t.check(listing(tree) == want,
                 'each script is one line: its events with matcher and arguments, then its header\'s first sentence',
                 listing(tree))
-        doc = tree / 'doc.md'
-        doc.write_text(f'Intro.\n\n{BEGIN}\n- stale\n{END}\n\nAfter.\n')
+        begin, end = HOOKS
+        (tree / 'docs').mkdir()
+        doc = tree / 'docs' / 'doc.md'
+        doc.write_text(f'Intro.\n\n{begin}\n- stale\n{end}\n\nAfter.\n')
         t.check(self_test_quiet(main, ['--check', str(doc)]) == 1, 'a doc whose list has drifted fails the check')
         t.check(self_test_quiet(main, ['--write', str(doc)]) == 0 and self_test_quiet(main, ['--check', str(doc)]) == 0,
-                'a written doc passes the check, the tree being the doc\'s folder')
-        t.check(doc.read_text() == f'Intro.\n\n{BEGIN}\n{want}\n{END}\n\nAfter.\n',
+                'a written doc passes the check, the tree being the nearest folder above it with a settings.json')
+        t.check(doc.read_text() == f'Intro.\n\n{begin}\n{want}\n{end}\n\nAfter.\n',
                 'writing replaces only the text between the markers')
         bare = tree / 'bare.md'
         bare.write_text('No markers.\n')
         t.check(self_test_quiet(check, bare) == 1 and self_test_quiet(write, bare) == 1
                 and bare.read_text() == 'No markers.\n', 'a doc with no markers fails, and is not written')
+        lone = Path(tmp) / 'lone.md'
+        lone.write_text(f'{begin}\n{end}\n')
+        t.check(self_test_quiet(check, lone) == 1 and self_test_quiet(write, lone) == 1
+                and lone.read_text() == f'{begin}\n{end}\n', 'a doc with no settings.json above it fails, and is not written')
         t.check(self_test_quiet(main, ['--check']) == 2 and self_test_quiet(main, ['--bogus', 'x']) == 2,
                 'a flag with no doc, or an unknown one, is a usage error')
     return t.end()

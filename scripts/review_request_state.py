@@ -71,7 +71,7 @@ posted, but slack_post.py exited 3, the message not as written or not read
 back: the thread is recorded and {"permalink", "thread"} printed when its
 permalink was read, and the message is fixed with slack_post.py edit, never
 sent again. Exit 4: ``send`` found ``next`` changed, and posted nothing. It reads Slack with the
-project's ``.secrets/slack-token`` (slack_thread.py).
+read token slack_lib.py names (slack_thread.py).
 """
 import argparse
 import contextlib
@@ -83,9 +83,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from resolve import module, script
 from tap import Tap, scratch
 
-HERE = Path(__file__).resolve().parent
 KEY = re.compile(r'^[A-Z][A-Z0-9]*-[0-9]+$')
 PR_LINK = re.compile(r'https?://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)')
 GLOBAL_ID = 'slack-review-thread'
@@ -252,17 +252,15 @@ def bare(permalink):
 class World:
     """Every read and write outside this process, so a test can stand in."""
 
-    def __init__(self, st=None, here=HERE, gh=None):
-        if st is None:
-            import slack_thread as st
-        self.st, self.here, self.gh = st, here, gh or 'gh'
+    def __init__(self, st=None, find=script, gh=None):
+        self.st, self.find, self.gh = st or module('slack_thread'), find, gh or 'gh'
 
     def run(self, *cmd):
         return subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
 
     def project_line(self, name):
         """The first line of the project's .claude/<name> that is not blank or a comment."""
-        found = self.run(self.here / 'project_file.sh', name)
+        found = self.run(self.find('project_file.sh'), name)
         if found.returncode:
             sys.exit(f'review_request_state: the project names no .claude/{name}')
         lines = [l.strip() for l in Path(found.stdout.strip()).read_text().splitlines()
@@ -276,14 +274,14 @@ class World:
         return f"{self.project_line('atlassian_site').rstrip('/')}/browse/{key}"
 
     def open_prs(self, key):
-        out = self.run(self.here / 'gh_ticket_prs.sh', key)
+        out = self.run(self.find('gh_ticket_prs.sh'), key)
         if out.returncode:
             raise RuntimeError(out.stderr.strip() or 'gh_ticket_prs.sh failed')
         return [json.loads(l) for l in out.stdout.splitlines() if l.strip()]
 
     def recorded(self, key):
         """The thread permalink the ticket records, or None."""
-        out = self.run(self.here / 'jira_remote_link.sh', 'get', key, GLOBAL_ID)
+        out = self.run(self.find('jira_remote_link.sh'), 'get', key, GLOBAL_ID)
         if out.returncode == 3:
             return None
         if out.returncode:
@@ -291,7 +289,7 @@ class World:
         return out.stdout.strip()
 
     def record(self, key, permalink):
-        out = self.run(self.here / 'jira_remote_link.sh', 'set', key, GLOBAL_ID,
+        out = self.run(self.find('jira_remote_link.sh'), 'set', key, GLOBAL_ID,
                        permalink, 'Review thread in Slack')
         if out.returncode:
             raise RuntimeError(out.stderr.strip() or 'jira_remote_link.sh set failed')
@@ -308,14 +306,14 @@ class World:
             params = {'limit': 200}
             if cursor:
                 params['cursor'] = cursor
-            body = self.st.call('users.list', params)
+            body = self.st.read('users.list', params)
             found += body['members']
             cursor = body.get('response_metadata', {}).get('next_cursor')
             if not cursor:
                 return found
 
     def post(self, ch, path, thread_ts):
-        cmd = [self.here / 'slack_post.py', 'post', ch, path]
+        cmd = [self.find('slack_post.py'), 'post', ch, path]
         if thread_ts:
             cmd += ['--thread', thread_ts, '--broadcast']
         out = self.run(*cmd)
@@ -335,7 +333,7 @@ def posted_link(stdout):
 
 
 def search(world, query):
-    return world.st.call('search.messages',
+    return world.st.read('search.messages',
                          {'query': query, 'count': 100, 'sort': 'timestamp'})['messages']['matches']
 
 
@@ -344,7 +342,7 @@ def search_threads(world, ch, key, me):
 
 
 def permalink_of(st, ch, ts):
-    return bare(st.call('chat.getPermalink', {'channel': ch, 'message_ts': ts})['permalink'])
+    return bare(st.read('chat.getPermalink', {'channel': ch, 'message_ts': ts})['permalink'])
 
 
 def thread_refs(st, ch, threads):
@@ -355,7 +353,7 @@ def thread_refs(st, ch, threads):
 def read_thread(world, ch, key):
     """(thread or None, earlier threads): the recorded thread, else the newest found."""
     st = world.st
-    me = st.call('auth.test', {})['user_id']
+    me = st.read('auth.test', {})['user_id']
     found = search_threads(world, ch, key, me)
     link = world.recorded(key)
     ts = st.parse_link(link)[1] if link else (found[0] if found else None)
@@ -436,7 +434,7 @@ def pr_thread(url, world=None):
     roots = threads_linking(search(world, f'"{url.split("://", 1)[1]}" in:<#{ch}>'), ch, url, st.parse_link)
     thread = None
     if roots:
-        me = st.call('auth.test', {})['user_id']
+        me = st.read('auth.test', {})['user_id']
         thread = dict(thread_messages(st, ch, roots[0], me), ts=roots[0],
                       permalink=permalink_of(st, ch, roots[0]))
     return {'pr': url, 'channel': ch, 'thread': thread, 'earlier': thread_refs(st, ch, roots[1:])}
@@ -461,7 +459,7 @@ class FakeSlack:
         self.texts = texts or {}
         self.pages = [list(members[:1]), list(members[1:])] if members else [[]]
 
-    def call(self, method, params):
+    def read(self, method, params):
         if method == 'auth.test':
             return {'user_id': 'UME'}
         if method == 'search.messages':
@@ -622,14 +620,14 @@ def pure_tests(t):
 
 def thread_tests(t):
     d = fake_dir(json.dumps(pr(1)) + '\n\n')
-    w = World(FakeSlack([], []), d, gh=d / 'gh')
+    w = World(FakeSlack([], []), d.joinpath, gh=d / 'gh')
     t.check(w.channel() == 'C1', 'the channel is the first line that is not a comment or blank')
     t.check(w.open_prs('A-1') == [pr(1)], 'each line gh_ticket_prs.sh prints is one PR')
     failures = []
-    for call in (lambda: World(FakeSlack([], []), fake_dir(prs_rc=2)).open_prs('A-1'),
-                 lambda: World(FakeSlack([], []), fake_dir(link_rc=1)).recorded('A-1'),
-                 lambda: World(FakeSlack([], []), fake_dir(set_rc=1)).record('A-1', 'u'),
-                 lambda: World(FakeSlack([], []), fake_dir(post_rc=1)).post('C1', 'f', None),
+    for call in (lambda: World(FakeSlack([], []), fake_dir(prs_rc=2).joinpath).open_prs('A-1'),
+                 lambda: World(FakeSlack([], []), fake_dir(link_rc=1).joinpath).recorded('A-1'),
+                 lambda: World(FakeSlack([], []), fake_dir(set_rc=1).joinpath).record('A-1', 'u'),
+                 lambda: World(FakeSlack([], []), fake_dir(post_rc=1).joinpath).post('C1', 'f', None),
                  lambda: w.github_name('z')):
         try:
             call()
@@ -641,7 +639,7 @@ def thread_tests(t):
             f'{failures}')
 
     slack = FakeSlack([], [])
-    t.check(read_thread(World(slack, d), 'C1', 'A-1') == (None, []),
+    t.check(read_thread(World(slack, d.joinpath), 'C1', 'A-1') == (None, []),
             'no record and no message naming the key is no thread')
     t.check(slack.queries == ['A-1 from:<@UME> in:<#C1>'],
             'the search asks for your messages in the channel that name the key', f'{slack.queries}')
@@ -649,7 +647,7 @@ def thread_tests(t):
             {'ts': '2.5', 'user': 'U2', 'text': 'looks good'},
             {'ts': '3.0', 'user': 'UME', 'text': 'thanks'},
             {'ts': '4.0', 'user': 'U2', 'text': 'done'}]
-    thread, earlier = read_thread(World(FakeSlack(['x/1.0', 'x/2.0'], msgs), d), 'C1', 'A-1')
+    thread, earlier = read_thread(World(FakeSlack(['x/1.0', 'x/2.0'], msgs), d.joinpath), 'C1', 'A-1')
     t.check((thread['ts'], thread['permalink'], thread['recorded'], thread['last_mine'], earlier)
             == ('2.0', 'link/2.0', False, '3.0', [{'ts': '1.0', 'permalink': 'link/1.0'}]),
             'with no record the newest thread found is read, your last message found, older ones earlier')
@@ -657,19 +655,19 @@ def thread_tests(t):
                                      'name': 'name-U2', 'text': 'looks good'},
             'each reply carries its author, name and time')
     rec = fake_dir(recorded='x/1.0')
-    thread, earlier = read_thread(World(FakeSlack(['x/1.0', 'x/2.0'], msgs), rec), 'C1', 'A-1')
+    thread, earlier = read_thread(World(FakeSlack(['x/1.0', 'x/2.0'], msgs), rec.joinpath), 'C1', 'A-1')
     t.check((thread['ts'], thread['permalink'], thread['recorded'], earlier)
             == ('1.0', 'x/1.0', True, [{'ts': '2.0', 'permalink': 'link/2.0'}]),
             'the recorded thread wins over a newer one found, which is listed as earlier')
     t.check(log(rec, 'jira.log') == [f'get A-1 {GLOBAL_ID}'], 'the record is read by its global id')
-    only = read_thread(World(FakeSlack(['x/1.0'], [{'ts': '1.0', 'user': 'U2'}]), fake_dir()),
+    only = read_thread(World(FakeSlack(['x/1.0'], [{'ts': '1.0', 'user': 'U2'}]), fake_dir().joinpath),
                        'C1', 'A-1')[0]
     t.check((only['ts'], only['last_mine'], only['parent'], only['replies'], only['linked'])
             == ('1.0', None, '', [], []),
             'a thread none of whose messages is yours has no last message of yours')
     as_markdown = {'ts': '2.7', 'user': 'UME', 'text': 'One more: #2', 'blocks': [{'type': 'rich_text', 'elements': [
         {'type': 'link', 'url': 'https://github.com/o/r/pull/2', 'text': '#2'}]}]}
-    thread = read_thread(World(FakeSlack(['x/2.0'], [msgs[0], as_markdown]), fake_dir()), 'C1', 'A-1')[0]
+    thread = read_thread(World(FakeSlack(['x/2.0'], [msgs[0], as_markdown]), fake_dir().joinpath), 'C1', 'A-1')[0]
     t.check(thread['linked'] == ['https://github.com/o/r/pull/1', 'https://github.com/o/r/pull/2'],
             "the thread links the parent's PR and a reply's Markdown-linked one", f"{thread['linked']}")
 
@@ -680,7 +678,7 @@ def state_tests(t):
     msgs = [{'ts': '2.0', 'user': 'UME', 'text': 'Team https://github.com/o/r/pull/1'}]
     d = fake_dir(json.dumps(pr(1, reviewers=behind)) + '\n', recorded='x/2.0')
     members = [{'id': 'U7', 'real_name': 'Zed'}, {'id': 'U1', 'real_name': 'Ann Lee'}]
-    out = state('A-1', World(FakeSlack(['x/2.0'], msgs, members), d, gh=d / 'gh'))
+    out = state('A-1', World(FakeSlack(['x/2.0'], msgs, members), d.joinpath, gh=d / 'gh'))
     t.check(('parent' not in out['thread'], out['prs'][0]['announced'], out['next'])
             == (True, True, 'reply'),
             'the state hides the parent text, marks a linked PR announced, and asks for the re-review')
@@ -689,14 +687,14 @@ def state_tests(t):
         {'login': 'q', 'name': '', 'slack': None}]}],
         'a reviewer is tagged through a member on any page whose name is theirs; one with no GitHub name is not',
         json.dumps(out['rereview']))
-    out = state('A-1', World(FakeSlack([], []), fake_dir(json.dumps(pr(1)) + '\n'), gh=d / 'gh'))
+    out = state('A-1', World(FakeSlack([], []), fake_dir(json.dumps(pr(1)) + '\n').joinpath, gh=d / 'gh'))
     t.check((out['thread'], out['next']) == (None, 'post'), 'with no thread the state says post')
     t.check(out['ticket_url'] == 'https://jira.invalid/browse/A-1',
             "the ticket's link is the project's Atlassian site's browse page for the key",
             out['ticket_url'])
 
     d = fake_dir(json.dumps(pr(1)) + '\n')
-    sent = send('A-1', 'f.md', 'post', World(FakeSlack([], []), d))
+    sent = send('A-1', 'f.md', 'post', World(FakeSlack([], []), d.joinpath))
     t.check(sent == {'permalink': 'https://s/archives/C1/p9000000000000009',
                      'thread': 'https://s/archives/C1/p9000000000000009'},
             'a post prints its permalink, which is the thread')
@@ -706,17 +704,17 @@ def state_tests(t):
             'a post goes to the channel, and the new thread is recorded on the ticket')
 
     d = fake_dir(json.dumps(pr(1)) + '\n' + json.dumps(pr(2)) + '\n', recorded='x/2.0')
-    sent = send('A-1', 'f.md', 'reply', World(FakeSlack(['x/2.0'], msgs), d))
+    sent = send('A-1', 'f.md', 'reply', World(FakeSlack(['x/2.0'], msgs), d.joinpath))
     t.check((log(d, 'post.log'), sent['thread'], len(log(d, 'jira.log')))
             == (['post C1 f.md --thread 2.0 --broadcast'], 'x/2.0', 1),
             'a reply goes in the recorded thread and to the channel, and a recorded thread is not recorded again')
     d = fake_dir(json.dumps(pr(1)) + '\n' + json.dumps(pr(2)) + '\n')
-    send('A-1', 'f.md', 'reply', World(FakeSlack(['x/2.0'], msgs), d))
+    send('A-1', 'f.md', 'reply', World(FakeSlack(['x/2.0'], msgs), d.joinpath))
     t.check(log(d, 'jira.log')[-1] == f'set A-1 {GLOBAL_ID} link/2.0 Review thread in Slack',
             'a reply in a thread found only by search records that thread')
     d = fake_dir(json.dumps(pr(1)) + '\n')
     try:
-        send('A-1', 'f.md', 'reply', World(FakeSlack([], []), d))
+        send('A-1', 'f.md', 'reply', World(FakeSlack([], []), d.joinpath))
         changed = None
     except Changed as error:
         changed = str(error)
@@ -730,7 +728,7 @@ def self_test_send_flawed(t):
     """slack_post.py's 3: the message is out, so it is recorded and never sent again."""
     d = fake_dir(json.dumps(pr(1)) + '\n', post_rc=3)
     try:
-        send('A-1', 'f.md', 'post', World(FakeSlack([], []), d))
+        send('A-1', 'f.md', 'post', World(FakeSlack([], []), d.joinpath))
         flawed = None
     except SentFlawed as error:
         flawed = error.result
@@ -740,7 +738,7 @@ def self_test_send_flawed(t):
     t.check(log(d, 'jira.log')[-1].startswith('set A-1'), 'and its thread is recorded on the ticket')
     d = fake_dir(json.dumps(pr(1)) + '\n', post_rc=3, post_link=False)
     try:
-        send('A-1', 'f.md', 'post', World(FakeSlack([], []), d))
+        send('A-1', 'f.md', 'post', World(FakeSlack([], []), d.joinpath))
         flawed = 'returned'
     except SentFlawed as error:
         flawed = error.result
@@ -770,7 +768,7 @@ def reviewer_tests(t):
     msgs = [{'ts': '1.0', 'user': 'U2', 'text': f'ready for review {url}'},
             {'ts': '1.5', 'user': 'UME', 'text': 'left comments'}]
     slack = FakeSlack(['x/2.0', 'x/1.0'], msgs, texts={'x/2.0': f'{url}0', 'x/1.0': f'<{url}>'})
-    out = pr_thread(url, World(slack, fake_dir()))
+    out = pr_thread(url, World(slack, fake_dir().joinpath))
     t.check(slack.queries == ['"github.com/o/r/pull/1" in:<#C1>'],
             "the search asks for anyone's messages in the channel quoting the PR's link", f'{slack.queries}')
     t.check((out['pr'], out['channel'], out['thread']['ts'], out['thread']['permalink'], out['earlier'])
@@ -780,10 +778,10 @@ def reviewer_tests(t):
             == (f'ready for review {url}', '1.5', 'left comments'),
             "the reviewer sees the request's text, their own last message and each reply")
     two = FakeSlack(['x/3.0', 'x/1.0'], msgs, texts={'x/3.0': url, 'x/1.0': url})
-    out = pr_thread(url, World(two, fake_dir()))
+    out = pr_thread(url, World(two, fake_dir().joinpath))
     t.check((out['thread']['ts'], out['earlier']) == ('3.0', [{'ts': '1.0', 'permalink': 'link/1.0'}]),
             'with two threads the newest is read and the other listed as earlier')
-    out = pr_thread(url, World(FakeSlack([], []), fake_dir()))
+    out = pr_thread(url, World(FakeSlack([], []), fake_dir().joinpath))
     t.check((out['thread'], out['earlier']) == (None, []), 'a PR nobody linked has no thread')
 
 

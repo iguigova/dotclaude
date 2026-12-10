@@ -25,41 +25,18 @@ scopes only); ``SLACK_READ_TOKEN`` names another file.
 """
 import argparse
 import datetime
-import json
-import os
 import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
-from resolve import secret_path
+import slack_lib
+from slack_lib import SlackError, pages, parse_link, read
 from tap import Tap
 
-SLACK_API = 'https://slack.com/api'
-TIMEOUT = 30
-
-PERMALINK = re.compile(r'/archives/([A-Z0-9]+)/p(\d{7,})')
 MENTION = re.compile(r'<@([A-Z0-9]+)>')
 
 
-class SlackError(Exception):
-    """Slack answered ok: false, or the link is not a message link."""
-
-
 # ── Pure steps ───────────────────────────────────────────────────────
-
-def parse_link(link):
-    """(channel, thread ts) a permalink names."""
-    match = PERMALINK.search(link)
-    if not match:
-        raise SlackError(f'{link} is not a message permalink')
-    channel, digits = match.groups()
-    query = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
-    ts = query.get('thread_ts', [f'{digits[:-6]}.{digits[-6:]}'])[0]
-    return channel, ts
-
 
 def utc(ts):
     return datetime.datetime.fromtimestamp(
@@ -116,46 +93,16 @@ def authors(messages):
 
 # ── Slack ────────────────────────────────────────────────────────────
 
-def token_file(env, name):
-    """The token file: the path ``env`` names, else the project's
-    ``.secrets/<name>`` (secret_file.sh)."""
-    if os.environ.get(env):
-        return Path(os.environ[env])
-    return Path(secret_path(name))
-
-
-def token():
-    return token_file('SLACK_READ_TOKEN', 'slack-token').read_text().strip()
-
-
-def call(method, params):
-    url = f'{SLACK_API}/{method}?' + urllib.parse.urlencode(params)
-    request = urllib.request.Request(
-        url, headers={'Authorization': f'Bearer {token()}'})
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        body = json.load(response)
-    if not body.get('ok'):
-        raise SlackError(f'{method}: {body.get("error")}')
-    return body
-
-
 def replies(channel, ts):
-    messages, cursor = [], None
-    while True:
-        params = {'channel': channel, 'ts': ts, 'limit': 200}
-        if cursor:
-            params['cursor'] = cursor
-        body = call('conversations.replies', params)
-        messages += body['messages']
-        cursor = body.get('response_metadata', {}).get('next_cursor')
-        if not cursor:
-            return messages
+    return pages('conversations.replies', {'channel': channel, 'ts': ts, 'limit': 200}, 'messages')
 
 
 def real_name(user):
     try:
-        u = call('users.info', {'user': user})['user']
-    except SlackError:
+        u = read('users.info', {'user': user})['user']
+    except SlackError as error:
+        if error.code is None:
+            raise
         return user
     return u.get('real_name') or u.get('name') or user
 
@@ -165,13 +112,12 @@ def download(f, files_dir):
     if not url:
         return f.get('name')
     target = files_dir / f'{f["id"]}-{safe_name(f.get("name", "file"))}'
-    request = urllib.request.Request(
-        url, headers={'Authorization': f'Bearer {token()}'})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            target.write_bytes(response.read())
-    except urllib.error.HTTPError as error:
-        return refused_file(f, error.code)
+        target.write_bytes(slack_lib.fetch(url))
+    except SlackError as error:
+        if error.status is None:
+            raise
+        return refused_file(f, error.status)
     return str(target)
 
 
@@ -181,7 +127,7 @@ def refused_file(f, status):
 
 def read(link, out):
     channel, ts = parse_link(link)
-    info = call('conversations.info', {'channel': channel})['channel']
+    info = read('conversations.info', {'channel': channel})['channel']
     messages = replies(channel, ts)
     out = Path(out)
     files_dir = out / 'files'
@@ -208,28 +154,35 @@ def check(name, expected, actual):
         f'expected {expected!r}', f'got      {actual!r}')
 
 
-def refused(link):
-    try:
-        parse_link(link)
-        return False
-    except SlackError:
-        return True
-
-
-def download_refused(status):
-    """What download() names a file as when Slack answers with status."""
-    def deny(request, timeout):
-        raise urllib.error.HTTPError(request.full_url, status, 'refused',
-                                     None, None)
-    global token
-    saved_token, saved_open = token, urllib.request.urlopen
-    token, urllib.request.urlopen = (lambda: 'x'), deny
+def download_refused(error):
+    """What download() names a file as when fetching it raises error."""
+    def deny(url):
+        raise error
+    saved, slack_lib.fetch = slack_lib.fetch, deny
     try:
         return download({'id': 'F1', 'name': 'a.png',
                          'url_private': 'https://files.invalid/a.png'},
                         Path('/nonexistent'))
+    except SlackError as raised:
+        return f'raised: {raised}'
     finally:
-        token, urllib.request.urlopen = saved_token, saved_open
+        slack_lib.fetch = saved
+
+
+def name_of(answer):
+    """What real_name() gives for U1 when users.info answers with answer."""
+    global read
+    def asked(method, params):
+        if isinstance(answer, SlackError):
+            raise answer
+        return answer
+    saved, read = read, asked
+    try:
+        return real_name('U1')
+    except SlackError as raised:
+        return f'raised: {raised}'
+    finally:
+        read = saved
 
 
 def self_test():
@@ -239,14 +192,8 @@ def self_test():
             {'user': 'U2', 'ts': '1792703411.000100', 'text': 'Yes'}]
     md = render('C1', {'name': 'product', 'purpose': {'value': 'P'}}, msgs,
                 {'U1': 'Ann', 'U2': 'Bo'}, {'F1': '/o/files/F1-a.png'})
-    check('a parent link gives its own ts',
+    check('a permalink names the thread to read',
           ('C00000000', '1792703410.430689'), parse_link(base))
-    check('a reply link reads its parent thread',
-          ('C00000000', '1792703410.430689'),
-          parse_link(base[:-6] + '999999?thread_ts=1792703410.430689'
-                     '&cid=C00000000'))
-    check('a link that is not a message is refused', True,
-          refused('https://x.slack.com/archives/C1'))
     check('authors include people only mentioned', ['U1', 'U2'],
           authors(msgs))
     check('mentions render as names', True, 'Hi @Bo' in md)
@@ -283,7 +230,15 @@ def self_test():
     check('a link the text already carries is not listed again', 1,
           linked.count('https://x/3'))
     check('a file Slack refuses is named with its status',
-          'a.png (not downloaded: HTTP 401)', download_refused(401))
+          'a.png (not downloaded: HTTP 401)', download_refused(SlackError('x', status=401)))
+    check('a file Slack cannot be reached for stops the read',
+          'raised: down', download_refused(SlackError('down')))
+    check('a person is named by their real name', 'Ann',
+          name_of({'user': {'real_name': 'Ann', 'name': 'ann'}}))
+    check('a person Slack does not know keeps their id', 'U1',
+          name_of(SlackError('users.info: user_not_found', code='user_not_found')))
+    check('a person Slack cannot be asked about stops the read',
+          'raised: down', name_of(SlackError('down', status=500)))
     check('a file name cannot leave its directory', 'passwd',
           safe_name('../../etc/passwd'))
     check('a file name keeps no shell characters', 'a_b_.png',

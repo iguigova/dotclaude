@@ -14,6 +14,10 @@
 # changed and each line says what --apply would do. Output is one TSV line per
 # item: verdict, clone, kind, name, reason.
 #
+# A clone is named by its path under the project whose history --apply
+# journals to, or under ROOT when there is none. A run over one clone and a
+# run over the whole project therefore name it, and key its notes, alike.
+#
 # The layout it enforces: a clone's main checkout holds the work, and a clone
 # has no linked worktrees. Every linked worktree is a note; one whose
 # directory is gone is pruned.
@@ -82,9 +86,19 @@ clones() {  # <root> -> every main clone under root, sorted
   done < <(repos "$1")
 }
 
-repos() {  # <root> -> every main repository under root, sorted
+repos() {  # <root> -> every main repository under root and outside a nested project, sorted
   find "$1" -maxdepth "$CLONE_DEPTH" -name .git -type d -prune 2>/dev/null \
-    | sed 's|/\.git$||' | sort
+    | sed 's|/\.git$||' | sort | outside "$(nested_projects "$1")"
+}
+
+nested_projects() {  # <root> -> each project folder below root, one a line
+  find "$1" -mindepth 3 -maxdepth "$((CLONE_DEPTH + 2))" -path '*/.claude/project' -type f 2>/dev/null \
+    | sed 's|/\.claude/project$||'
+}
+
+outside() {  # <folders> — stdin's paths that are none of the folders and under none of them
+  awk -v skip="$1" 'BEGIN { n = split(skip, s, "\n") }
+    { for (i = 1; i <= n; i++) if ($0 == s[i] || index($0, s[i] "/") == 1) next; print }'
 }
 
 default_branch() {  # <clone> -> origin's default branch name
@@ -185,8 +199,16 @@ clean() {  # <tree> -> nothing changed or untracked
 # Each record is "verdict\tclone\tkind\tname\treason\ttarget"; the target is
 # what --apply acts on: a proven tip.
 
+named() {  # <clone> -> its name: its path under BASE, or the path outside it
+  if [[ "$1" == "$BASE" ]]; then echo .; else printf '%s\n' "${1#"$BASE"/}"; fi
+}
+
+path_of() {  # <clone name> -> its path
+  if [[ "$1" == /* ]]; then printf '%s\n' "$1"; else printf '%s\n' "$BASE/$1"; fi
+}
+
 record() {  # <verdict> <clone> <kind> <name> <reason> [target]
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "${2#"$ROOT"/}" "$3" "$4" "$5" "${6:-}"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$(named "$2")" "$3" "$4" "$5" "${6:-}"
 }
 
 merged_blocker() {  # <clone> <branch> -> why a merged branch must stay
@@ -292,7 +314,7 @@ leave_branch() {  # <clone> <branch> -> the main checkout is off branch
 fast_forward() {  # <clone> <default> -> the checkout matches origin
   git -C "$1" fetch --quiet origin "$2" 2>/dev/null \
     && git -C "$1" merge --quiet --ff-only "origin/$2" >/dev/null 2>&1 \
-    || echo "git_sweep: ${1#"$ROOT"/} stays at its local $2;" \
+    || echo "git_sweep: $(named "$1") stays at its local $2;" \
             "it does not fast-forward to origin" >&2
   return 0
 }
@@ -334,13 +356,13 @@ note_id_key() {  # <open queue> -> "<id>\t<key>" per open sweep note
 # A sweep note is the sweep's own claim that an item needs a person, so the
 # sweep withdraws it once its own check stops saying so: the item is gone,
 # or it is now kept or deleted. Only a note whose clone this run scanned is
-# judged; any other key (a clone removed, or one keyed under another ROOT)
+# judged; any other key (a clone removed, or one keyed under another project)
 # proves nothing and stays open. An item still noted, skipped or failed
 # keeps its note.
 stale_notes() {  # <outcome records> <open queue> -> close records
   local id key c
   local -a scanned=()
-  while IFS= read -r c; do scanned+=("${c#"$ROOT"/}"); done < <(clones "$ROOT")
+  while IFS= read -r c; do scanned+=("$(named "$c")"); done < <(clones "$ROOT")
   while IFS="$TAB" read -r id key; do
     [[ -n "$id" ]] || continue
     c=$(clone_of "$key" "${scanned[@]}") || continue
@@ -389,9 +411,9 @@ outcome_of() {  # <outcome records> <key> -> verdict and reason
 
 act() {  # <verdict> <clone> <kind> <name> <target> -> outcome
   case "$1:$3" in
-    delete:branch)   delete_branch "$ROOT/$2" "$4" "$5" \
+    delete:branch)   delete_branch "$(path_of "$2")" "$4" "$5" \
                        && echo deleted || echo failed ;;
-    delete:worktree) prune_worktrees "$ROOT/$2" \
+    delete:worktree) prune_worktrees "$(path_of "$2")" \
                        && echo deleted || echo failed ;;
     *)               echo "$1" ;;
   esac
@@ -487,9 +509,19 @@ parse_args() {
   ROOT=$(cd "$ROOT" && pwd)
 }
 
+# The directory clones are named under: the project holding the history
+# --apply journals to, or ROOT when there is none.
+project_base() {
+  local hist
+  if hist=$(cd "$ROOT" && journal_hist git_sweep.sh 2>/dev/null); then
+    (cd "$(dirname "$hist")/.." && pwd)
+  else printf '%s\n' "$ROOT"; fi
+}
+
 main() {
   local records out
   parse_args "$@"
+  BASE=$(project_base)
   if (( APPLY )) && ! (cd "$ROOT" && journal_hist git_sweep.sh) >/dev/null; then
     echo "git_sweep: refusing to apply without the history the deletions are journaled to" >&2
     exit 2
@@ -596,6 +628,10 @@ EOF
   g checkout -- base
   g checkout -b current main; commit cu1
   fixture current "13${TAB}MERGED${TAB}$(tip current)"
+  # inner: a nested project, whose clones its own sweep covers
+  tap_project "$tmp/root/inner"
+  git "${G[@]}" clone -q "$tmp/remote.git" "$tmp/root/inner/repo" 2>/dev/null
+  git -C "$tmp/root/inner/repo" branch nested
   # repo2: a merged branch checked out in a tree with uncommitted changes
   git "${G[@]}" clone -q "$tmp/remote.git" "$tmp/root/repo2" 2>/dev/null
   r="$tmp/root/repo2"
@@ -654,6 +690,8 @@ EOF
   expect "stash → note" '^note	repo	stash	[0-9a-f]{7}	stash@\{0\}'
   check "a repository with no origin is not scanned" \
     bash -c "! grep -qE '	stray	' <<<'$out'"
+  check "a clone inside a nested project is left to that project's sweep" \
+    bash -c "! grep -q 'inner/' <<<'$out'"
   expect "detached worktree → note" '^note	repo	worktree	detached	a linked'
   expect "missing worktree → delete" '^delete	repo	worktree	gone	directory missing'
   expect "branch worktree → note" '^note	repo	worktree	held	.*holds held'
@@ -727,6 +765,29 @@ EOF
     bash -c "! grep -qE 'sweep:repo/(branch/(nopr|closed)|stash/)' <<<'$open'"
   check "the still-noted item's note is open" grep -q 'sweep:repo/branch/after' <<<"$open"
   check "the foreign note is open" grep -q 'sweep:elsewhere/branch/x' <<<"$open"
+
+  # a run scoped to one clone keys and acts as the project-wide run does
+  g checkout -b late main; commit l1
+  fixture late "18${TAB}MERGED${TAB}$(tip late)"
+  g checkout main
+  out=$(bash "$me" "$r" 2>&1)
+  expect "clone-scoped dry run names the clone as the project run does" \
+    '^note	repo	branch	after	'
+  out=$(cd "$tmp" && JOURNAL_HIST="$tmp/root/.claude/session_history.md" \
+        CLAUDE_CODE_SESSION_ID="" bash "$me" "$r" --apply 2>/dev/null)
+  expect "clone-scoped apply finds the project run's note" \
+    '^noted-before	repo	branch	after	'
+  expect "clone-scoped apply deletes a merged branch" '^deleted	repo	branch	late	'
+
+  # the checkout warns only when it cannot fast-forward to origin
+  local BASE="$tmp/root"
+  tap_is "a checkout that fast-forwards warns of nothing" \
+    "$(fast_forward "$r" main 2>&1)" ""
+  r="$tmp/pusher"; commit diverge-origin; g push origin HEAD:main
+  r="$tmp/root/repo"; commit diverge-local
+  tap_is "a checkout that cannot fast-forward names its clone" \
+    "$(fast_forward "$r" main 2>&1)" \
+    "git_sweep: repo stays at its local main; it does not fast-forward to origin"
   tap_is "a run that deleted nothing counts each note it opened and closed once" \
     "$(nothing_deleted "noted${TAB}repo${TAB}branch${TAB}x${TAB}r
 noted-before${TAB}repo${TAB}branch${TAB}y${TAB}r" "close${TAB}repo${TAB}branch${TAB}z${TAB}note abcd: gone")" \

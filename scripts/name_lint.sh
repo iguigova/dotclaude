@@ -28,7 +28,8 @@
 # is a runtime artifact whose absence is normal; `<KEY>.md` names a shape.
 #
 # A relative name resolves against one project per run — `--project DIR`, else the
-# project holding the first file, else the one above $PWD — then `~/.claude`, then
+# project holding the first file, else the one above $PWD, each as
+# `project_file.sh --root` finds it — then `~/.claude`, then
 # $HOME. Nested repositories are searched under that same project, so a clone under
 # an unrelated tree cannot resolve a name. Each is read twice: its working tree, and
 # its origin default branch, because a clone checked out on a feature branch is not
@@ -72,15 +73,10 @@ NL_VERBS="$(dirname "${BASH_SOURCE[0]}")/project_verbs.txt"
 # Harness commands own no file. Verified present in the installed binary.
 BUILTINS=' compact clear help config model memory init mcp hooks permissions login bug rename '
 
-# nl_project DIR — the nearest ancestor holding a .claude, or nothing. $HOME is
-# never one: the .claude it holds is the global tree, already a root of its own,
-# and calling it a project makes every clone under $HOME a nested repository.
+# nl_project DIR — the project DIR is in, or nothing. project_file.sh exits 1
+# when there is none, which is an answer here, not a failure.
 nl_project() {
-  local d; d=$(cd "$1" 2>/dev/null && pwd) || return
-  while [[ "$d" != / ]]; do
-    [[ -d "$d/.claude" && "$d" != "$HOME" ]] && { printf '%s\n' "$d"; return; }
-    d=$(dirname "$d")
-  done
+  (cd "$1" 2>/dev/null && "$(dirname "${BASH_SOURCE[0]}")/project_file.sh" --root 2>/dev/null)
 }
 
 # nl_roots FILE — where a relative name may resolve: the project the file belongs
@@ -294,6 +290,7 @@ self_test() {
   # $HOME is a root of every run, so an empty one keeps each verdict off the live
   # home tree. It is not $d: $HOME is never a project, and $d is the project.
   mkdir "$d.home"; local -x HOME="$d.home"
+  tap_project "$d"
   mkdir -p "$d/.claude/scripts" "$d/.claude/skills/probe" "$d/.claude/skills/probe:sub"
   : > "$d/.claude/scripts/real.sh"
   : > "$d/.claude/skills/probe/SKILL.md"
@@ -388,6 +385,10 @@ DOC
   check "the project is the linted file's, so no --project is needed from elsewhere" \
     'grep -q "^name_lint: relative names resolve in '"$d"' " \
        <<<"$(cd / && "'"$self"'" "'"$d"'/doc.md" 2>&1)"'
+  mkdir -p "$d/clone/.claude"; cp "$d/doc.md" "$d/clone/doc.md"
+  check "a clone's own .claude is no project, so its doc resolves in the project around it" \
+    'grep -q "^name_lint: relative names resolve in '"$d"' " \
+       <<<"$(cd / && "'"$self"'" "'"$d"'/clone/doc.md" 2>&1)"'
   check "a clone outside the named project resolves no name" \
     '[[ "$(cd / && "'"$self"'" --project "'"$d"'/.claude" "'"$d"'/doc.md" 2>&1 \
         | grep -c "^  MISSING")" == 5 ]]'

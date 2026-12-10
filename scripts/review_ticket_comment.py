@@ -45,8 +45,10 @@ import json
 import subprocess
 import sys
 
-from gh_pr_ref import parse_ref
+from resolve import module
 from tap import Tap
+
+parse_ref = module('gh_pr_ref').parse_ref
 
 APPROVED = 'APPROVED'
 OPENINGS = {

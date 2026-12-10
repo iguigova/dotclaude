@@ -64,8 +64,10 @@ import sys
 from dataclasses import dataclass, field
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gh_pr_ref import RefError, parse_slug  # noqa: E402
+from resolve import module  # noqa: E402
 from tap import Tap  # noqa: E402
+
+RefError, parse_slug = module('gh_pr_ref').RefError, module('gh_pr_ref').parse_slug
 
 
 def die(msg: str) -> "None":

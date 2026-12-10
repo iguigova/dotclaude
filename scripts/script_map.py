@@ -5,6 +5,7 @@ Usage:
     script_map.py                    # print every edge: from, to, kind
     script_map.py --check [--copy] [TREE]   # exit 1 on a script the map cannot place
     script_map.py --out DIR [TREE]          # write the pages into DIR
+    script_map.py --write [TREE]            # write the parts table into ARCHITECTURE.md
     script_map.py --help
     script_map.py --self-test
 
@@ -36,7 +37,16 @@ no tracked script has, such as a project's own verb, is no edge.
   - a script the model names that the tree does not track; --copy, for the
     exported copy, which leaves some scripts out, passes over these;
   - a flow step that is neither an edge nor a trigger;
-  - an exception that drops an edge the reader no longer finds.
+  - an exception that drops an edge the reader no longer finds;
+  - a call by path into a part the model marks by_name, from outside that
+    part: a project may override those scripts, so a call from another part
+    runs one through `project_file.sh --script` or resolve.py's script(), and
+    imports one through module(). A call by path is a shell path ending
+    `/name`, and in Python a `/` or join() whose last part is the name, or
+    an import statement;
+  - an ARCHITECTURE.md whose table between <!-- parts:begin --> and
+    <!-- parts:end --> is not the model's parts, each with its purpose, what
+    its scripts share and the state it keeps. --write puts it there.
 
 --out writes the pages script_map_pages.py draws into DIR: the system, one
 page per part and one per script, with each script's functions, their lines
@@ -56,12 +66,14 @@ import tempfile
 from pathlib import Path
 
 from change_gate_base import SHELL_TEXT, block_end, shell_code, test_region
-from hook_list import header, summary
+from hook_list import block_of, header, summary, written
 from script_map_pages import write
 from tap import Tap, scratch
 
 TREE = Path(__file__).resolve().parent.parent
 MODEL = Path('architecture/model.json')
+SUMMARY = Path('ARCHITECTURE.md')
+PARTS = ('<!-- parts:begin -->', '<!-- parts:end -->')
 SCRIPT_GLOBS = ('*.sh', '*.py')
 FIXTURES = re.compile(r'(^|/)fixtures/')
 NAME_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)*\.(sh|py)$')
@@ -157,6 +169,43 @@ def py_edges(text: str, names: set[str]) -> set[tuple[str, str]]:
     imports = {f'{m}.py' for node in nodes for m in py_imports(node)} & names
     runs = {py_string(node) for node in nodes} & names - imports
     return {(n, 'imports') for n in imports} | {(n, 'runs') for n in runs}
+
+
+PATH_REF = re.compile(r'/([a-z0-9_]+\.(?:sh|py))\b')
+PATH_JOINS = {'join'}
+
+
+def sh_paths(text: str, names: set[str]) -> set[str]:
+    """The scripts a shell script reaches by a path, outside its self-test."""
+    skip = test_region(text.splitlines(), 'shell')
+    return {name for n, line in enumerate(shell_lines(text), 1) if n not in skip
+            for name in PATH_REF.findall(line)} & names
+
+
+def py_path_named(node: ast.AST) -> list[str | None]:
+    """What a node reaches by a path: the last part of a / or a join(), or an imported module."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return [py_string(node.right)]
+    if isinstance(node, ast.Call) and called(node) in PATH_JOINS:
+        return [py_string(a) for a in node.args]
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return [f'{m}.py' for m in py_imports(node)]
+    return []
+
+
+def py_paths(text: str, names: set[str]) -> set[str]:
+    """The scripts a Python script reaches by a path or an import statement, outside its self-test."""
+    return {name for node in py_nodes(ast.parse(text)) for name in py_path_named(node)} & names
+
+
+def path_calls(tree: Path, scripts: dict[str, bool]) -> set[tuple[str, str]]:
+    """(from, to) for every call by path between tracked scripts."""
+    names, out = set(by_name(scripts)), set()
+    for path in scripts:
+        name, text = Path(path).name, (tree / path).read_text()
+        found = py_paths(text, names) if name.endswith('.py') else sh_paths(text, names)
+        out.update((name, to) for to in found if to != name)
+    return out
 
 
 def found_edges(tree: Path, scripts: dict[str, bool]) -> set[tuple[str, str, str]]:
@@ -304,13 +353,57 @@ def stale_problems(found: set[tuple[str, str]], model: dict) -> list[str]:
             for a, b in sorted(dropped(model) - found)]
 
 
+def cell(text: str) -> str:
+    return text.replace('|', '\\|')
+
+
+def part_row(part: dict) -> str:
+    state = ', '.join(f'`{s}`' for s in part['state']) or 'nothing'
+    return f"| {part['name']} | {cell(part['purpose'])} | {cell(part['shares'])} | {cell(state)} |"
+
+
+def parts_table(model: dict) -> str:
+    head = ['| Part | What it is for | What its scripts share | State it keeps |', '|---|---|---|---|']
+    return '\n'.join(head + [part_row(p) for p in model['parts']])
+
+
+def summary_doc(tree: Path) -> str | None:
+    """ARCHITECTURE.md's text, or None when it holds no parts markers."""
+    doc = tree / SUMMARY
+    text = doc.read_text() if doc.is_file() else ''
+    return text if block_of(PARTS, text) is not None else None
+
+
+def summary_problems(tree: Path, model: dict) -> list[str]:
+    text = summary_doc(tree)
+    if text is None:
+        return [f'{SUMMARY}: holds no {PARTS[0]} … {PARTS[1]} pair']
+    same = block_of(PARTS, text) == parts_table(model)
+    return [] if same else [f'{SUMMARY}: its parts table is not {MODEL}\'s; run script_map.py --write']
+
+
+def guarded(model: dict) -> dict[str, str]:
+    """Each script of a part marked by_name, with its part."""
+    return {s: p['name'] for p in model['parts'] if p.get('by_name') for s in p['scripts']}
+
+
+def call_problems(paths: set[tuple[str, str]], model: dict) -> list[str]:
+    parts, of = guarded(model), placed(model)
+    return [f'{a} → {b}: reaches a script of {parts[b]} by its path; a project may override it, '
+            f'so call it through project_file.sh --script or resolve.py'
+            for a, b in sorted(paths) if b in parts and parts[b] not in of.get(a, [])]
+
+
 def problems(tree: Path, model: dict, copy: bool) -> list[str]:
     scripts = tracked(tree)
     names = set(by_name(scripts))
     found = {(a, b) for a, b, _ in found_edges(tree, scripts)}
     calls = found | triggers(tree, names, model)
-    return (name_problems(scripts) + part_problems(model) + place_problems(names, model, copy)
-            + flow_problems(calls, model) + stale_problems(found, model))
+    told = part_problems(model)
+    return (name_problems(scripts) + told + place_problems(names, model, copy)
+            + flow_problems(calls, model) + stale_problems(found, model)
+            + call_problems(path_calls(tree, scripts), model)
+            + ([] if told else summary_problems(tree, model)))
 
 
 def check(tree: Path, copy: bool) -> int:
@@ -332,6 +425,19 @@ def out(folder: Path, tree: Path) -> int:
     return 0
 
 
+def write_summary(tree: Path) -> int:
+    """Put the model's parts table in ARCHITECTURE.md, once every part says what the table shows."""
+    model, text = load(tree), summary_doc(tree)
+    found = part_problems(model) + ([] if text is not None else summary_problems(tree, model))
+    for p in found:
+        print(f'script_map.py: {p}', file=sys.stderr)
+    if found:
+        return 1
+    (tree / SUMMARY).write_text(written(PARTS, text, parts_table(model)))
+    print(f'wrote the {len(model["parts"])} parts into {SUMMARY}')
+    return 0
+
+
 def main(argv: list[str], tree: Path = TREE) -> int:
     if argv[:1] in (['-h'], ['--help']):
         print(__doc__.strip())
@@ -345,8 +451,15 @@ def main(argv: list[str], tree: Path = TREE) -> int:
         return 0
     if (asked := check_args(argv, tree)) is not None:
         return check(*asked)
+    return writing(argv, tree)
+
+
+def writing(argv: list[str], tree: Path) -> int:
+    """--out DIR [TREE] or --write [TREE]; any other command line is a usage error."""
     if argv[:1] == ['--out'] and len(argv) in (2, 3):
         return out(Path(argv[1]), Path(argv[2]) if len(argv) == 3 else tree)
+    if argv[:1] == ['--write'] and len(argv) in (1, 2):
+        return write_summary(Path(argv[1]) if len(argv) == 2 else tree)
     print(__doc__.split('\n\n')[1], file=sys.stderr)
     return 2
 
@@ -417,6 +530,7 @@ def self_test_tree(root: Path, files: dict, model: dict) -> Path:
     (root / '.github/workflows').mkdir(parents=True, exist_ok=True)
     (root / '.github/workflows/ci.yml').write_text('run: f.py\n')
     (root / 'CLAUDE.md').write_text('e.py is the writer\n')
+    (root / SUMMARY).write_text(f'# A\n\n{PARTS[0]}\n{parts_table(self_test_model())}\n{PARTS[1]}\n')
     hooks = {'Stop': [{'hooks': [{'command': '$HOME/.claude/scripts/b.sh stop'}, {'command': 'echo'}]}]}
     status = {'command': '~/.claude/statusline.sh'}
     (root / 'settings.json').write_text(json.dumps({'hooks': hooks, 'statusLine': status}))
@@ -473,6 +587,12 @@ def self_test_rename(files: dict, model: dict) -> None:
     model['parts'][1]['scripts'][2] = 'k-x.py'
 
 
+def self_test_guard(files: dict, model: dict) -> None:
+    files['scripts/c.py'] = (files['scripts/c.py'][0].replace('from f import g\n', ''), True)
+    model['parts'][1]['by_name'] = True
+    model['parts'][0]['by_name'] = True
+
+
 def self_test_breaks() -> list:
     return [
         (self_test_rename, 'k-x.py: a script is named in lower_snake_case', 'a hyphenated name fails'),
@@ -490,6 +610,10 @@ def self_test_breaks() -> list:
          'a flow step the code lacks fails'),
         (lambda f, m: m['exceptions']['drop'].append({'from': 'd.sh', 'to': 'b.sh'}),
          'd.sh → b.sh: the exception drops an edge the reader no longer finds', 'a stale exception fails'),
+        (lambda f, m: m['parts'][0].update(purpose='q'), "ARCHITECTURE.md: its parts table is not architecture/model.json's",
+         'a summary whose parts table differs from the model fails'),
+        (self_test_guard, 'c.py → e.py: reaches a script of two by its path',
+         'an import from another part into a by_name part fails; module() and a path inside the part pass'),
     ]
 
 
@@ -536,11 +660,49 @@ def self_test_pages(t: Tap, root: Path) -> None:
             '--out writes nothing for a tree the map cannot place', out)
 
 
+def self_test_summary(t: Tap, root: Path) -> None:
+    want = ('| Part | What it is for | What its scripts share | State it keeps |\n|---|---|---|---|\n'
+            '| one | p\\|q | s | nothing |\n| two | p | s | `x`, `y` |')
+    model = self_test_model(lambda m: m['parts'][0].update(purpose='p|q') or m['parts'][1].update(state=['x', 'y']))
+    t.check(parts_table(model) == want, 'the parts table has a row per part, a pipe escaped and no state said as nothing',
+            parts_table(model))
+    tree = self_test_tree(root / 'write', self_test_files(), model)
+    code, out = self_test_quiet(main, ['--write'], tree)
+    text = (tree / SUMMARY).read_text()
+    t.check(code == 0 and out == 'wrote the 2 parts into ARCHITECTURE.md\n'
+            and text == f'# A\n\n{PARTS[0]}\n{want}\n{PARTS[1]}\n', '--write replaces only the parts table', text)
+    t.check(self_test_quiet(main, ['--check'], tree)[0] == 0, 'a written summary passes the check')
+    (tree / SUMMARY).write_text('# A\n')
+    code, out = self_test_quiet(main, ['--write', str(tree)])
+    t.check(code == 1 and 'holds no <!-- parts:begin -->' in out and (tree / SUMMARY).read_text() == '# A\n',
+            '--write refuses a summary with no markers, the tree named on the command line', out)
+    (tree / SUMMARY).unlink()
+    code, out = self_test_quiet(main, ['--check'], tree)
+    t.check(code == 1 and out == 'script_map.py: ARCHITECTURE.md: holds no <!-- parts:begin --> … <!-- parts:end --> pair\n',
+            'a tree with no summary fails the check', out)
+    broken = self_test_tree(root / 'broken', self_test_files(), self_test_model(lambda m: m['parts'][0].pop('shares')))
+    code, out = self_test_quiet(main, ['--write'], broken)
+    t.check(code == 1 and out == 'script_map.py: part one: says no shares\n', '--write refuses a part that does not say it all', out)
+
+
+def self_test_paths(t: Tap) -> None:
+    names = {'x.sh', 'y.sh', 'z.sh', 'w.py', 'v.py', 'u.sh'}
+    sh = ('"$here/x.sh" go\n"$(project_file.sh --script y.sh)"\n# "$here/u.sh"\n'
+          'self_test() {\n  "$here/u.sh"\n}\n')
+    t.check(sh_paths(sh, names) == {'x.sh'},
+            'a shell path is a call by path; --script, a comment and the self-test are not', str(sh_paths(sh, names)))
+    py = ('A = HERE / "x.sh"\nB = join(HERE, "y.sh")\nC = script("z.sh")\nimport w\nh = module("v")\n'
+          'D = HERE / name\nE = "u.sh"\ndef self_test():\n    return HERE / "u.sh"\n')
+    t.check(py_paths(py, names) == {'x.sh', 'y.sh', 'w.py'},
+            'a / or join() ending in a name, or an import, is a call by path; script(), module(), '
+            'a bare string and the self-test are not', str(py_paths(py, names)))
+
+
 def self_test_usage(t: Tap) -> None:
     usage = (['--help'], ['--bogus'], ['--check', '--bogus'], ['--check', 'a', 'b'], ['--bogus', '--check'],
-             ['--out'], ['--out', 'a', 'b', 'c'])
+             ['--out'], ['--out', 'a', 'b', 'c'], ['--write', 'a', 'b'])
     codes = [self_test_quiet(main, argv)[0] for argv in usage]
-    t.check(codes == [0, 2, 2, 2, 2, 2, 2], '--help exits 0; an unknown flag or a second tree is a usage error', str(codes))
+    t.check(codes == [0, 2, 2, 2, 2, 2, 2, 2], '--help exits 0; an unknown flag or a second tree is a usage error', str(codes))
 
 
 def self_test() -> int:
@@ -550,6 +712,8 @@ def self_test() -> int:
     self_test_seen(t, root / 'seen')
     self_test_checks(t, root / 'checks')
     self_test_pages(t, root / 'pages')
+    self_test_summary(t, root / 'summary')
+    self_test_paths(t)
     self_test_usage(t)
     return t.end()
 

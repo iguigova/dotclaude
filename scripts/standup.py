@@ -33,9 +33,8 @@ names nothing.
 The project names its standup thread and its tracker, each a value read by
 ``project_file.sh --value``: ``standup_channel`` (the channel or DM id),
 ``standup_thread`` (the thread's parent ts) and ``atlassian_site``.
-``gather`` reads with the project's ``slack-token`` secret
-(``secret_file.sh``) and the project's ``session_history.md``. Every script
-it runs is resolved by name (``project_file.sh --script``). A value,
+``gather`` reads Slack with the read token slack_lib.py names, and the
+project's ``session_history.md``. Every script it runs is resolved by name (``project_file.sh --script``). A value,
 secret or script the project lacks stops the run before any call, exit 1,
 naming it.
 """
@@ -48,15 +47,11 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from resolve import project_path, script, secret_path, value
+from resolve import module, project_path, script, value
 
-SLACK_API = 'https://slack.com/api'
-TIMEOUT = 30
 SNIPPET = 500
 
 ENTRY_HEAD = re.compile(r'^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ')
@@ -73,10 +68,6 @@ def history_file():
     return Path(project_path('session_history.md'))
 
 
-def token_file():
-    return Path(secret_path('slack-token'))
-
-
 def channel():
     return value('standup_channel')
 
@@ -87,37 +78,17 @@ def thread_ts():
 
 # ── Slack ────────────────────────────────────────────────────────────
 
-class SlackError(Exception):
-    """Slack answered ok: false."""
-
-
-def answer(request, method):
-    """The body of a Slack response, or SlackError when it is not ok."""
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        body = json.load(response)
-    if not body.get('ok'):
-        raise SlackError(f'{method}: {body.get("error")}')
-    return body
-
-
-def bearer(token_file):
-    return {'Authorization': f'Bearer {token_file.read_text().strip()}'}
-
-
-def slack_get(method, params):
-    """A read method, with the read token and a query string."""
-    url = f'{SLACK_API}/{method}?{urllib.parse.urlencode(params)}'
-    request = urllib.request.Request(url, headers=bearer(token_file()))
-    return answer(request, method)
+def slack():
+    return module('slack_lib')
 
 
 def own_user():
-    return slack_get('auth.test', {})['user_id']
+    return slack().read('auth.test')['user_id']
 
 
 def thread_replies():
     params = {'channel': channel(), 'ts': thread_ts(), 'limit': 1000}
-    return slack_get('conversations.replies', params)['messages']
+    return slack().read('conversations.replies', params)['messages']
 
 
 def latest_own(messages, user):
@@ -131,7 +102,7 @@ def own_messages_since(user, since):
     day = (since - timedelta(days=1)).strftime('%Y-%m-%d')
     params = {'query': f'from:<@{user}> after:{day}', 'count': 100,
               'sort': 'timestamp', 'sort_dir': 'asc'}
-    matches = slack_get('search.messages', params)['messages']['matches']
+    matches = slack().read('search.messages', params)['messages']['matches']
     return [m for m in matches if written(m, user, since)]
 
 
@@ -230,7 +201,7 @@ def message_block(match):
 
 def gather():
     for need in (channel, thread_ts, lambda: value('atlassian_site'),
-                 history_file, token_file, lambda: script('jira_search.sh')):
+                 history_file, lambda: slack().read_token(), lambda: script('jira_search.sh')):
         need()
     user = own_user()
     previous = latest_own(thread_replies(), user)
@@ -375,9 +346,6 @@ def self_test_calls(t, root):
         return t.check(got == want, name, f'got {got!r}', f'want {want!r}')
     note = root / 'note.md'
     note.write_text('- done\n')
-    check('Slack ok: false is an error', 'SlackError',
-          raises(answer, 'data:application/json,{"ok":false,"error":"x"}', 'm'))
-    check('Slack ok: true is the body', {'ok': True}, answer('data:application/json,{"ok":true}', 'm'))
     check('Jira answers each key', [{'key': 'XYZ-1', 'status': 'Done', 'summary': 'S'}], jira_issues(['XYZ-1']))
     os.environ['FAKE_FAIL'] = '1'
     try:
@@ -512,7 +480,7 @@ def self_test_cases(t):
                     '?thread_ts=1.2&cid=C1')),
         ('the writer is executable', True, os.access(script('slack_post.py'), os.X_OK)),
         ('a value drops its comment lines', 'D1', channel()),
-        ('the token is the project secret', 'xoxp-test', token_file().read_text().strip()),
+        ('the token is the project secret', 'xoxp-test', slack().read_token().read_text().strip()),
         ('the history is the project\'s', 2,
               len(entries_since(history_file().read_text(),
                                 datetime(2026, 9, 25, 16, 43, tzinfo=timezone.utc)))),

@@ -25,8 +25,10 @@ if [ "${1:-}" = --self-test ]; then
   # script again. Each case breaks one thing, and the gate must fail naming it.
   fx=$(mktemp -d); trap 'rm -rf "$fx"' EXIT
   mkdir -p "$fx/scripts"; echo '{}' > "$fx/settings.json"
-  printf '<!-- hooks:begin -->\n<!-- hooks:end -->\n' > "$fx/ARCHITECTURE.md"
   mkdir -p "$fx/architecture"
+  printf '<!-- hooks:begin -->\n<!-- hooks:end -->\n' > "$fx/architecture/flows.md"
+  printf '%s\n' '<!-- parts:begin -->' '| Part | What it is for | What its scripts share | State it keeps |' \
+    '|---|---|---|---|' '| all | p | s | nothing |' '<!-- parts:end -->' > "$fx/ARCHITECTURE.md"
   printf '{"parts": [{"name": "all", "purpose": "p", "shares": "s", "state": [], "scripts": ["clean.sh"]}]}\n' > "$fx/architecture/model.json"
   printf '#!/usr/bin/env bash\n# offers --self-test\nprintf "ok 1 - x\\n1..1\\n"\n' > "$fx/scripts/clean.sh"
   git -C "$fx" init -q
@@ -101,10 +103,10 @@ echo "== 5. permission rules =="
 # never does; both are silent.
 gate_run "$GATE_SCRIPTS/settings_lint.py" ../settings.json
 
-echo "== 5b. ARCHITECTURE.md lists the hooks settings.json runs, in their own headers' words =="
-gate_run "$GATE_SCRIPTS/hook_list.py" --check ../ARCHITECTURE.md
+echo "== 5b. architecture/flows.md lists the hooks settings.json runs, in their own headers' words =="
+gate_run "$GATE_SCRIPTS/hook_list.py" --check ../architecture/flows.md
 
-echo "== 5b2. every script is placed on the map, and named by the rules =="
+echo "== 5b2. every script is placed on the map, named by the rules, and ARCHITECTURE.md lists the parts =="
 gate_run "$GATE_SCRIPTS/script_map.py" --check "${copy_flag[@]}" ..
 
 echo "== 5c. every page's line numbers and --help quotes are what its files say =="

@@ -71,6 +71,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gh_pr_ref import RefError, parse_ref  # noqa: E402
+from resolve import script  # noqa: E402
 from tap import Tap  # noqa: E402
 
 
@@ -227,8 +228,6 @@ def classify_humans(inline: "list[dict]", reviews: "list[dict]",
 # The bold section labels /review:pr's posted body files each ask under.
 ASK_SECTION = re.compile(r"\*\*(Must fix before merge|Should fix|Open questions|Nits:)")
 
-PRIOR_REVIEW = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "gh_pr_prior_review.sh")
 
 
 def fetch_blob(reviews: "list[dict]", inline: "list[dict]",
@@ -254,7 +253,7 @@ def fetch_blob(reviews: "list[dict]", inline: "list[dict]",
 
 def prior_review(blob: dict, viewer: str) -> dict:
     """gh_pr_prior_review.sh's answer for the viewer over one blob."""
-    return json.loads(run([PRIOR_REVIEW, "--as", viewer], stdin=json.dumps(blob)))
+    return json.loads(run([script("gh_pr_prior_review.sh"), "--as", viewer], stdin=json.dumps(blob)))
 
 
 def own_review(reviews: "list[dict]", inline: "list[dict]", issue: "list[dict]",

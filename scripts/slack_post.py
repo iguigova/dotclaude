@@ -80,16 +80,13 @@ import os
 import re
 import subprocess
 import sys
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
-from resolve import script, secret_path
+from resolve import script
+from slack_lib import SlackError, put_bytes, read, write, write_form, write_token
 from tap import Tap
 
-SLACK_API = 'https://slack.com/api'
 MARKDOWN_LIMIT = 12000
-TIMEOUT = 30
 # The exit of a message that is sent but not as written, or whose read-back or
 # image failed after the send: a caller records it, and never sends it again.
 SENT_FLAWED = 3
@@ -114,15 +111,6 @@ INLINE_CODE = re.compile(r'`[^`\n]*`')
 TICKET_KEY = re.compile(r'\b[A-Z][A-Z0-9]+-\d+\b')
 # What already makes a key a link or a tag: [text](url), a URL, or <…>.
 LINKED = re.compile(r'\[[^\]\n]*\]\([^)\n]*\)|https?://\S+|<[^>\n]*>')
-
-
-class SlackError(Exception):
-    """Slack answered ok: false, or the message did not render.
-    ``code`` is Slack's own error string when Slack sent one."""
-
-    def __init__(self, message, code=None):
-        super().__init__(message)
-        self.code = code
 
 
 # ── Pure steps ───────────────────────────────────────────────────────
@@ -344,70 +332,12 @@ def mine(msg, name, user):
 
 # ── Slack ────────────────────────────────────────────────────────────
 
-def token_file(env, name):
-    """The token file: the path ``env`` names, else the project's
-    ``.secrets/<name>`` (secret_file.sh)."""
-    if os.environ.get(env):
-        return Path(os.environ[env])
-    return Path(secret_path(name))
-
-
-def read_token():
-    return token_file('SLACK_READ_TOKEN', 'slack-token')
-
-
-def write_token():
-    return token_file('SLACK_WRITE_TOKEN', 'slack-token-write')
-
-
-def call(method, token, payload=None, params=None):
-    headers = {'Authorization': f'Bearer {token.read_text().strip()}'}
-    url = f'{SLACK_API}/{method}'
-    data = None
-    if payload is not None:
-        headers['Content-Type'] = 'application/json; charset=utf-8'
-        data = json.dumps(payload).encode()
-    if params:
-        url += '?' + urllib.parse.urlencode(params)
-    request = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return answer(method, json.load(response))
-
-
-def answer(method, body):
-    """The body of an ok answer, else SlackError with Slack's code."""
-    if not body.get('ok'):
-        raise SlackError(f'{method}: {body.get("error")}', body.get('error'))
-    return body
-
-
-def call_form(method, token, fields):
-    """A method that takes form fields rather than JSON."""
-    headers = {'Authorization': f'Bearer {token.read_text().strip()}',
-               'Content-Type': 'application/x-www-form-urlencoded'}
-    data = urllib.parse.urlencode(fields).encode()
-    request = urllib.request.Request(f'{SLACK_API}/{method}', data=data,
-                                     headers=headers)
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return answer(method, json.load(response))
-
-
-def put_bytes(url, data):
-    """Send the file's bytes to the upload URL; Slack answers 200."""
-    request = urllib.request.Request(
-        url, data=data, headers={'Content-Type': 'application/octet-stream'})
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        if response.status != 200:
-            raise SlackError(f'upload answered HTTP {response.status}')
-
-
 def found(channel, ts):
     """The message at ts, a thread reply or not, or None."""
     params = {'channel': channel, 'ts': ts, 'oldest': ts, 'latest': ts,
               'inclusive': 'true', 'limit': 1}
     try:
-        messages = call('conversations.replies', read_token(),
-                        params=params)['messages']
+        messages = read('conversations.replies', params)['messages']
     except SlackError as error:
         if error.code == GONE:
             return None
@@ -425,8 +355,7 @@ def read_back(channel, ts):
 
 def confirm(channel, ts, markdown):
     """Print the permalink, then the read-back's status."""
-    link = call('chat.getPermalink', read_token(),
-                params={'channel': channel, 'message_ts': ts})['permalink']
+    link = read('chat.getPermalink', {'channel': channel, 'message_ts': ts})['permalink']
     print(link)
     return rendered(channel, ts, verdict(markdown, read_back(channel, ts)))
 
@@ -462,7 +391,7 @@ def send(method, payload, dry_run):
     if dry_run:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return None
-    return call(method, write_token(), payload=payload)
+    return write(method, payload)
 
 
 def post(channel, path, thread, broadcast, image, dry_run):
@@ -493,11 +422,10 @@ def settle(channel, ts, markdown, thread, image, data):
 
 def attach(channel, thread, name, data):
     """Upload the image as a reply under thread and print its permalink."""
-    target = call_form('files.getUploadURLExternal', write_token(),
-                       upload_fields(name, data))
+    target = write_form('files.getUploadURLExternal', upload_fields(name, data))
     put_bytes(target['upload_url'], data)
-    done = call_form('files.completeUploadExternal', write_token(),
-                     complete_fields(target['file_id'], name, channel, thread))
+    done = write_form('files.completeUploadExternal',
+                      complete_fields(target['file_id'], name, channel, thread))
     print(done['files'][0].get('permalink', target['file_id']))
 
 
@@ -536,7 +464,7 @@ def tolerated(method, error):
 
 
 def reaction_sender(method):
-    return lambda payload: call(method, write_token(), payload=payload)
+    return lambda payload: write(method, payload)
 
 
 def change_reaction(method, payload, send=None):
@@ -561,7 +489,7 @@ def confirm_unreacted(msg, name, ts, user):
 
 
 def write_user():
-    return call('auth.test', write_token())['user_id']
+    return read('auth.test', token=write_token())['user_id']
 
 
 def react(channel, ts, emoji, dry_run):
@@ -654,14 +582,6 @@ def image_refused(tmp, data):
         return False
     except SlackError:
         return True
-
-
-def error_code(body):
-    try:
-        answer('m', body)
-        return None
-    except SlackError as error:
-        return error.code
 
 
 def self_test(tmp):
@@ -760,8 +680,6 @@ def self_test(tmp):
     check('a message outside any thread is no reply', None,
           reply_parent({'ts': '1.2'}, '1.2'))
     check('a message not found is no reply', None, reply_parent(None, '1.2'))
-    check("an error keeps Slack's code", 'thread_not_found',
-          error_code({'ok': False, 'error': 'thread_not_found'}))
     self_test_react()
     self_test_gate(tmp)
     self_test_sent()

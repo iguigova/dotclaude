@@ -197,6 +197,7 @@ def copy_listed(repo: Path, target: Path) -> Path:
 
 
 TAP_PLAN = re.compile(r"^1\.\.\d+$", re.M)
+TAP_FAIL = re.compile(r"^not ok\b", re.M)
 
 
 BASELINE_TAIL = 15
@@ -229,7 +230,7 @@ def run_tests(command: list[str], cwd: Path, timeout: float | None, tap: bool) -
         stdout, stderr = read_back(out), read_back(err)
     if status is None:
         return False, f"timed out after {timeout:.0f}s"
-    tap_held = bool(TAP_PLAN.search(stdout)) and "not ok" not in stdout
+    tap_held = bool(TAP_PLAN.search(stdout)) and not TAP_FAIL.search(stdout)
     return status == 0 and (not tap or tap_held), stdout + stderr
 
 
@@ -418,6 +419,9 @@ def self_test_edges(t: Tap) -> None:
             "a command that cannot start or overruns its timeout has not passed")
     self_test_groups(t)
     t.check(not passes(["sh", "-c", "exit 0"], Path("."), 10, tap=True), "a self-test that prints no plan has not passed")
+    t.check(passes(["sh", "-c", "echo 'ok 1 - a body that is not ok'; echo 1..1"], Path("."), 10, tap=True)
+            and not passes(["sh", "-c", "echo 'not ok 1 - x'; echo 1..1"], Path("."), 10, tap=True),
+            "a self-test fails on a line starting not ok, not on a case name holding the words")
 
 def self_test() -> int:
     t = Tap()

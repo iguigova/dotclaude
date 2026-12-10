@@ -504,6 +504,14 @@ const frozen = Object.freeze(table);  // mutation: equivalent — nothing writes
 
 The gate reads its own marker. Never use Stryker's `// Stryker disable` comments.
 
+Instrumented code finds the active mutant in `process.env.__STRYKER_ACTIVE_MUTANT__`, and a browser page has no `process`, so every mutant in code that runs only in a page survives until the browser test hands the mutant in before the page loads:
+
+```js
+test.beforeEach(({ page }) => page.addInitScript((mutant) => {
+  globalThis.__stryker__ = { activeMutant: mutant };
+}, process.env.__STRYKER_ACTIVE_MUTANT__));
+```
+
 ---
 
 ## Anti-Patterns

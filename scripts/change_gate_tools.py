@@ -32,6 +32,7 @@ from change_gate_mutator import copy_tree, report_mutation  # noqa: E402
 # variable from the test, and its cache replays the first run's pass, so under a
 # turbo test command every mutant survives unless the mode is loose and the run forced.
 TURBO_MUTATION_ENV = {"TURBO_ENV_MODE": "loose", "TURBO_FORCE": "true"}
+NPM_NAME = re.compile(r"^npm_[A-Za-z0-9_]+$")
 
 def accepted(repo: Path, path: str, line: int) -> bool:
     lines = line_text(repo / path)
@@ -121,6 +122,15 @@ def quiet_command(command: list[str], folder: Path) -> str:
     return f'{log}; [ "$status" -eq 0 ] || tail -c 65536 "$log"; rm -f "$log"; exit "$status"'
 
 
+def own_npm_env(env: dict[str, str]) -> str:
+    """The shell that drops every npm_ variable and puts back the gate's own. npx -c exports its
+    call, prefix and answers as npm_ variables, and a test command that runs npx inherits them:
+    the call makes that npx fail with a usage error."""
+    names = "env | sed -n 's/^\\(npm_[A-Za-z0-9_]*\\)=.*/\\1/p'"
+    restore = "".join(f"export {k}={shlex.quote(v)}; " for k, v in sorted(env.items()) if NPM_NAME.match(k))
+    return f'for v in $({names}); do unset "$v"; done; {restore}'
+
+
 def mutate_js(repo: Path, files: list[Change], command: list[str], verdict: Verdict) -> None:
     if missing("npx", verdict, "StrykerJS"):
         return None
@@ -133,7 +143,7 @@ def mutate_js(repo: Path, files: list[Change], command: list[str], verdict: Verd
             "ignorePatterns": sorted(COPY_SKIP) + symlinked_dirs(repo),
             "mutate": [r for c in files for r in ranges(c)],
         }))
-        inside = f"cd {shlex.quote(str(repo))} && stryker run {shlex.quote(str(config))}"
+        inside = f"{own_npm_env(dict(os.environ))}cd {shlex.quote(str(repo))} && stryker run {shlex.quote(str(config))}"
         env = {**os.environ, **TURBO_MUTATION_ENV}
         run = subprocess.run([*STRYKER, inside], cwd=tmp, env=env, capture_output=True, text=True)
         if not out.exists():
@@ -394,8 +404,17 @@ def self_test_quiet(t: Tap) -> None:
         t.check(not list(Path(tmp).iterdir()), "neither leaves its log behind")
 
 
+def self_test_npm_env(t: Tap) -> None:
+    outer = {k: v for k, v in os.environ.items() if not k.startswith("npm_")}
+    seen = subprocess.run(["sh", "-c", own_npm_env({"npm_keep": "it's mine", "npm_bad-name": "x"}) + "env"],
+                          env={**outer, "npm_config_call": "npx's", "npm_keep": "npx's"}, capture_output=True, text=True).stdout
+    t.check("npm_keep=it's mine\n" in seen and "npm_config_call" not in seen and "npm_bad-name" not in seen,
+            "Stryker's command runs with the gate's own npm_ variables, none npx -c exported", seen)
+
+
 def self_test_js(t: Tap, repo: Path, fakes: Path) -> None:
     self_test_quiet(t)
+    self_test_npm_env(t)
     self_test_js_command(t, repo)
     self_test_files(repo, {"a.js": "if (a > b) x()\n", "package.json": '{"scripts": {"test": "node --test"}}'})
     status, out = self_test_run(repo, "--check", "mutation")
@@ -408,7 +427,7 @@ def self_test_js(t: Tap, repo: Path, fakes: Path) -> None:
     npx = json.loads((fakes / "npx.json").read_text())
     t.check("typescript@5.5.4" in npx["argv"] and not Path(npx["cwd"]).is_relative_to(repo),
             "npx installs typescript beside Stryker, run from outside the repo", str(npx))
-    t.check(npx["argv"][-1].startswith(f"cd {shlex.quote(str(repo))} && stryker run "),
+    t.check(f"; cd {shlex.quote(str(repo))} && stryker run " in npx["argv"][-1],
             "Stryker itself runs in the repo", str(npx))
     t.check(npx["turbo"] == TURBO_MUTATION_ENV,
             "Stryker runs with turbo in loose env mode and forced, so a turbo test sees each mutant", str(npx))

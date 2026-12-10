@@ -65,6 +65,7 @@ MEASURED = {"python", "ruby", "go", "dart", "csharp", "js", "rust"}
 TEST_FILE = re.compile(
     r"(^|/)(tests?|spec|__tests__|test_driver)/|(^|/)test_[^/]*\.py$|_test\.(py|go|dart)$"
     r"|_spec\.rb$|\.(test|spec)\.[cm]?[jt]sx?$|Tests?\.cs$|_test\.clj[cs]?$|Spec\.hs$"
+    r"|(^|/)((playwright|jest|vitest|cypress|stryker)\.config|karma\.conf|stryker\.conf)\.[cm]?[jt]s$|(^|/)conftest\.py$"
 )
 
 

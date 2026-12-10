@@ -56,7 +56,11 @@ Mutation runs per kind of file:
                       --test js command, else `npm test` when package.json
                       has a test script; with neither, it fails. A turbo
                       command runs in loose env mode and forced, or turbo
-                      hides each mutant from the test and replays its cache
+                      hides each mutant from the test and replays its cache.
+                      Code that runs in a browser page reads the active
+                      mutant only if the test puts it there, since the page
+                      has no process.env; without that every mutant in it
+                      survives
   Go                  gremlins --diff, testing with `go test`
   Dart                mutation_test over the changed lines, testing with the
                       --test dart command, else `flutter test` in a Flutter
@@ -89,8 +93,9 @@ tool works in its own sandbox.
 
 "Changed" runs from the merge-base of HEAD with --base, by default origin's
 default branch, or HEAD in a repo with no origin, to the working tree,
-untracked files included. Test files are not mutated; complexity counts them
-like any other file.
+untracked files included. Test files are not mutated, nor are a test runner's
+config (playwright, jest, vitest, cypress, karma or stryker) and conftest.py,
+which are test harness; complexity counts them like any other file.
 
 The work is split by part, each module beside this one with its own
 --self-test: change_gate_base.py (what changed, verdicts, reading a line's
@@ -369,11 +374,15 @@ def self_test_dispatch(t: Tap) -> None:
                            ('{"scripts": ["test"]}', []), ("{", [])):
             (repo / "package.json").write_text(body)
             t.check(npm_test(repo) == want, f"package.json {body} runs {want or 'no command'}")
-        files = [Change("a.py", frozenset({1})), Change("test_a.py", frozenset({1})), Change("notes.txt", frozenset({1}))]
+        paths = ("a.py", "test_a.py", "notes.txt", "playwright.config.js", "web/vitest.config.ts", "karma.conf.js", "conftest.py")
+        files = [Change(p, frozenset({1})) for p in paths]
         for c in files:
+            (repo / c.path).parent.mkdir(exist_ok=True)
             (repo / c.path).write_text("x = 1\n")
-        t.check(partition(repo, files) == ([], {"python": [files[0]]}), "test files and files in no language are not mutated",
-                str(partition(repo, files)))
+        t.check(partition(repo, files) == ([], {"python": [files[0]]}),
+                "test files, test-runner configs and files in no language are not mutated", str(partition(repo, files)))
+        product = Change("src/config.js", frozenset({1}))
+        t.check(partition(repo, [product]) == ([], {"js": [product]}), "a config the product loads is mutated")
 
 
 def self_test() -> int:

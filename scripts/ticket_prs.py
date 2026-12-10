@@ -6,8 +6,10 @@ drifted from its base, which review findings nobody answered, or what
 other tickets changed the same files since the PR forked. Each of those
 changes what the next step is, and each was found by hand before this.
 
-A PR or commit names the key when the key stands alone in its title, body
-or message, so ABC-113 never matches ABC-1130 or XABC-113. The owners
+A commit names the key when the key stands alone in its message, so ABC-113
+never matches ABC-1130 or XABC-113. A PR names it the same way in its
+title, or in its body when its title names no key of that project: a PR
+titled for another ticket that mentions this one is that ticket's. The owners
 searched are the project's ``github_orgs`` value (``project_file.sh
 --value``), one owner a line; a project without it stops the run, exit 1,
 naming it.
@@ -67,6 +69,19 @@ def gh(*args):
 def names_key(text, key):
     """Whether the key stands alone in the text."""
     return re.search(rf'(^|[^A-Za-z0-9-]){re.escape(key)}([^0-9]|$)', text or '') is not None
+
+
+def names_project_key(text, key):
+    """Whether the text names any key of the key's project."""
+    project = re.escape(key.rsplit('-', 1)[0])
+    return re.search(rf'(^|[^A-Za-z0-9-]){project}-[0-9]+', text or '') is not None
+
+
+def holds_key(hit, key):
+    """Whether a PR carries the key. A title naming one of the project's keys decides, and the
+    body counts only when the title names none: a body that mentions another ticket's work is
+    a reference, not that ticket's PR."""
+    return names_key(hit['title'], key) or (not names_project_key(hit['title'], key) and names_key(hit['body'], key))
 
 
 def severity(body):
@@ -274,7 +289,7 @@ def pr_hits(key, owners, *only):
     the search, as ``--state open`` does."""
     found = gh('search', 'prs', key, *owners, *only, '--limit', '100', '--json',
                'repository,number,title,body,url,createdAt') or []
-    hits = [h for h in found if names_key(f"{h['title']}\n{h['body']}", key)]
+    hits = [h for h in found if holds_key(h, key)]
     return sorted(hits, key=lambda h: (h['repository']['nameWithOwner'], h['number']))
 
 
@@ -552,6 +567,12 @@ def self_test_open_only(t, root):
     code, text, calls = self_test_run(root, 'OPEN', [], {('search', 'prs'): hits}, only_open=True)
     t.check(code == 0 and text == 'u/7\nu/web2\n',
             '--open prints the open PRs naming the key, oldest first, and no report', text)
+    pr = lambda n, title, body: {'repository': {'nameWithOwner': 'acme/web'}, 'number': n, 'title': title,
+                                 'body': body, 'url': f'u/web{n}', 'createdAt': f'2026-10-2{n}T00:00:00Z'}
+    mixed = [pr(3, 'ABC-2: stub keys', 'unblocks the ABC-1 specs'), pr(4, 'feature/abc 1 fix UTF-8', 'Jira: ABC-1')]
+    code, text, _ = self_test_run(root, 'OPEN', [], {('search', 'prs'): mixed}, only_open=True)
+    t.check(code == 0 and text == 'u/web4\n',
+            'a title naming another of the project\'s keys decides; the body counts when the title names none', text)
     t.check(calls == [('search', 'prs', 'ABC-1', '--owner', 'acme', '--owner', 'beta', '--state', 'open',
                        '--limit', '100', '--json', 'repository,number,title,body,url,createdAt')],
             '--open searches only open PRs, once', str(calls))

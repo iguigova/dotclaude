@@ -330,7 +330,7 @@ def gather_slack(out, links):
     results = []
     for folder, link, keys in slack_threads(links, reader.parse_link):
         try:
-            reader.read(link, os.path.join(out, 'slack', folder))
+            reader.read_thread(link, os.path.join(out, 'slack', folder))
             error = None
         except (reader.SlackError, urllib.error.URLError, OSError) as e:
             error = str(e)
@@ -377,7 +377,7 @@ def parse_link(link):
     m = re.search(r'/archives/([A-Z0-9]+)/p(\\d+)(\\d{6})', link)
     query = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
     return m[1], query.get('thread_ts', [f'{m[2]}.{m[3]}'])[0]
-def read(link, out):
+def read_thread(link, out):
     if '/C2/' in link:
         raise SlackError('not_in_channel')
     os.makedirs(out, exist_ok=True)

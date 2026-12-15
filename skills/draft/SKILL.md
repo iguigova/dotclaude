@@ -37,6 +37,11 @@ When the words allow more than one need, do not answer the one you
 assumed. Ask which they mean, and offer each plausible reading as a
 choice they can pick.
 
+A reply answers what the asker asked and the need behind it, and
+nothing beyond that. What the work turned up for the team, such as an
+internal ticket, a gap in logging or an offer to do more, stays out of
+it unless the user picks it for the reply in the question dialog.
+
 ## Claims first
 
 Before any text, list each fact the draft will state, with the output

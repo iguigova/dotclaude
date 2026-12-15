@@ -11,7 +11,10 @@
 # proven finished and opens a note for the rest, and then
 # `stray_sweep.py --apply --write ~/.claude/stray_sweep.last`, which removes
 # the stale temp folders and reports what else this user left running or
-# lying around, the report removed once nothing is.
+# lying around, the report removed once nothing is, and last
+# `ask_rate.py --write ~/.claude/ask_rate.last`, which reports a rise in how
+# often the user takes the recommended option on judgment calls, the report
+# removed once there is none.
 #
 # Usage:
 #   session_end_sweep.sh            # reads the hook payload on stdin
@@ -54,6 +57,8 @@ STATE="${SESSION_END_SWEEP_STATE:-$HOME/.claude/state}"
 SWEEP="${SESSION_END_SWEEP_CMD:-$SCRIPTS_DIR/git_sweep.sh}"
 STRAYS="${SESSION_END_STRAYS_CMD:-$SCRIPTS_DIR/stray_sweep.py}"
 STRAY_REPORT="${SESSION_END_STRAY_REPORT:-$HOME/.claude/stray_sweep.last}"
+ASKS="${SESSION_END_ASKS_CMD:-$SCRIPTS_DIR/ask_rate.py}"
+ASK_REPORT="${SESSION_END_ASK_REPORT:-$HOME/.claude/ask_rate.last}"
 CLAUDE_COMM="${SESSION_END_CLAUDE_COMM:-claude}"
 SWEEP_HOURS=24
 # shellcheck source=journal_lib.sh
@@ -105,6 +110,8 @@ run() {  # <project> — the detached half
   printf 'run finished rc=%s\n' "$rc" >>"$(report_of "$1")"
   "$STRAYS" --apply --write "$STRAY_REPORT" >>"$LOG" 2>&1
   say "strays rc=$? (0 none, 1 reported in $STRAY_REPORT)"
+  "$ASKS" --write "$ASK_REPORT" >>"$LOG" 2>&1
+  say "asks rc=$? (0 no rise, 1 reported in $ASK_REPORT, 75 no transcripts)"
 }
 
 report_of() {  # <project> -> the record the next session reads
@@ -162,13 +169,17 @@ self_test() {
   export SESSION_END_LOG="$tmp/log" SESSION_END_SWEEP_STATE="$tmp/state"
   export SESSION_END_SWEEP_CMD="$tmp/sweep" SESSION_END_STRAYS_CMD="$tmp/strays"
   export SESSION_END_STRAY_REPORT="$tmp/strays.last" SESSION_END_CLAUDE_COMM=bash
+  export SESSION_END_ASKS_CMD="$tmp/asks" SESSION_END_ASK_REPORT="$tmp/asks.last"
   LOG="$tmp/log" STATE="$tmp/state" SWEEP="$tmp/sweep" STRAYS="$tmp/strays" STRAY_REPORT="$tmp/strays.last"
+  ASKS="$tmp/asks" ASK_REPORT="$tmp/asks.last"
   mkdir -p "$STATE"; : >"$LOG"
   # shellcheck disable=SC2016  # the fake sweep expands its own arguments
   printf '#!/usr/bin/env bash\necho "SWEPT $1 $2 sid=${CLAUDE_CODE_SESSION_ID-unset}"; exit 1\n' >"$SWEEP"
   # shellcheck disable=SC2016  # the fake expands its own arguments
   printf '#!/usr/bin/env bash\necho "STRAYS $*"; echo "$*" >> %s/strays.args; echo stray > "${@: -1}"; exit 1\n' "$tmp" >"$STRAYS"
-  chmod +x "$SWEEP" "$STRAYS"
+  # shellcheck disable=SC2016  # the fake expands its own arguments
+  printf '#!/usr/bin/env bash\necho "ASKS $*"; echo risen > "$2"; exit 1\n' >"$ASKS"
+  chmod +x "$SWEEP" "$STRAYS" "$ASKS"
   check() {  # <description> <want prefix> <got>
     if [[ "$3" == "$2"* ]]; then tap_ok "$1"
     else tap_not_ok "$1" "want: $2" "got:  $3"; fi
@@ -206,6 +217,10 @@ self_test() {
     "STRAYS --apply --write $STRAY_REPORT" "$(grep '^STRAYS' "$LOG")"
   check "which the next session reads" "stray" "$(cat "$STRAY_REPORT")"
   check "and logs that sweep's exit status" "1" "$(grep -c 'strays rc=1 ' "$LOG")"
+  check "then measures the recommended-option rate into its report" \
+    "ASKS --write $ASK_REPORT" "$(grep '^ASKS' "$LOG")"
+  check "whose report the next session reads too" "risen" "$(cat "$ASK_REPORT")"
+  check "and logs that run's exit status" "1" "$(grep -c 'asks rc=1 ' "$LOG")"
   report "$p" again
   check "a later run's record is added after the unread one" "2" \
     "$(grep -c '^git_sweep ' "$p/.claude/git_sweep.last")"

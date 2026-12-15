@@ -45,10 +45,10 @@
       "name": "unattended runs",
       "purpose": "What runs while nobody is here, at a session's end or on the nightly timer, and the reports the next session shows.",
       "shares": "Each run detaches, holds a lock, and leaves one report in the project's .claude/ that session_start_reports.sh shows once.",
-      "state": ["<project>/.claude/session_end.last", "<project>/.claude/git_sweep.last", "~/.claude/stray_sweep.last", "the public dotclaude clone"],
+      "state": ["<project>/.claude/session_end.last", "<project>/.claude/git_sweep.last", "~/.claude/stray_sweep.last", "~/.claude/ask_rate.last", "the public dotclaude clone"],
       "scripts": [
         "session_end_notes.sh", "session_end_notes_run.sh", "session_end_notes_report.sh", "session_end_sweep.sh",
-        "git_sweep.sh", "stray_sweep.py", "stray_temps.py", "session_end_export.sh", "dotclaude_export.sh",
+        "git_sweep.sh", "stray_sweep.py", "stray_temps.py", "ask_rate.py", "session_end_export.sh", "dotclaude_export.sh",
         "session_start_reports.sh", "session_start_notes.sh", "memory_schedule.sh"
       ]
     },
@@ -133,6 +133,7 @@
         ["hook:SessionEnd", "session_end_sweep.sh"],
         ["session_end_sweep.sh", "git_sweep.sh"],
         ["session_end_sweep.sh", "stray_sweep.py"],
+        ["session_end_sweep.sh", "ask_rate.py"],
         ["hook:SessionEnd", "session_end_export.sh"],
         ["session_end_export.sh", "dotclaude_export.sh"],
         ["dotclaude_export.sh", "selftest.sh"]

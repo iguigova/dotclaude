@@ -78,10 +78,11 @@ SessionStart hooks run before the first turn:
 - `scripts/session_start_reports.sh` shows what ran while nobody was here.
   Each unattended run adds a report to the project's `.claude/`:
   `memory_check.last`, `session_end.last` or `git_sweep.last`, each shown
-  once, whole, and moved aside. Two reports of current state,
-  `~/.claude/memory_check.last` from the nightly check and
-  `~/.claude/stray_sweep.last` from the stray sweep, are shown while they
-  exist; each writer removes its own once nothing is left.
+  once, whole, and moved aside. Three reports of current state,
+  `~/.claude/memory_check.last` from the nightly check,
+  `~/.claude/stray_sweep.last` from the stray sweep and
+  `~/.claude/ask_rate.last` from the recommended-option rate, are shown
+  while they exist; each writer removes its own once nothing is left.
 - `scripts/session_start_notes.sh` reports the note queue through
   `journal_queue.sh`.
 
@@ -98,7 +99,9 @@ detached through `detach.sh`, so the hook returns at once:
   `scripts/git_sweep.sh`, which removes git state that is proven finished
   and writes `.claude/git_sweep.last`, then `scripts/stray_sweep.py
   --apply`, which removes the stale temp folders and reports the processes
-  and files this user left on the machine. Every session end also runs the
+  and files this user left on the machine, then `scripts/ask_rate.py`,
+  which reports when the user has started taking the recommended option on
+  judgment calls more often than in the 90 days before. Every session end also runs the
   stray sweep once that session's Claude Code process has exited, so the
   next session sees what the last one left running.
 - **Export.** `~/.claude` is a local-only repo. For each new commit,

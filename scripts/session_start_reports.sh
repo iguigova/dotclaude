@@ -20,7 +20,7 @@
 # and then moves each to ~/.claude/state/last/<project>/, so each is shown once.
 # Their writers add to an unread report rather than replace it.
 #
-# It also prints two reports of current state, which their writers remove
+# It also prints three reports of current state, which their writers remove
 # once nothing is left to report, so each is shown while it exists and never
 # moved:
 #   ~/.claude/memory_check.last  the stores the nightly check skipped or failed
@@ -29,13 +29,17 @@
 #   ~/.claude/stray_sweep.last   what this user left running or lying around on
 #                      the machine, as the stray sweep last found it: once a
 #                      day, and after each session's Claude Code process exits
+#   ~/.claude/ask_rate.last      a rise in how often the user takes the
+#                      recommended option on judgment calls, as the daily
+#                      sweep's ask_rate.py last measured it
 #
 # The project is the one the payload's cwd lies in (project_file.sh --root),
 # found by its history. It exits 0 on every path, since a session starts
 # whether or not a report is readable, and prints nothing for an unattended run
 # (CLAUDE_TOOLING_UNATTENDED), which is nobody's session.
 # SESSION_START_LAST_STATE names another folder for the moved reports, and
-# SESSION_START_LAST_GLOBAL and SESSION_START_LAST_STRAYS the other two.
+# SESSION_START_LAST_GLOBAL, SESSION_START_LAST_STRAYS and
+# SESSION_START_LAST_ASKS the other three.
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 
@@ -46,6 +50,7 @@ REPORTS=(memory_check.last session_end.last git_sweep.last)
 STATE="${SESSION_START_LAST_STATE:-$HOME/.claude/state/last}"
 GLOBAL="${SESSION_START_LAST_GLOBAL:-$HOME/.claude/memory_check.last}"
 STRAYS="${SESSION_START_LAST_STRAYS:-$HOME/.claude/stray_sweep.last}"
+ASKS="${SESSION_START_LAST_ASKS:-$HOME/.claude/ask_rate.last}"
 # The lock session_end_sweep.sh holds for a sweep's whole run, named by its own variable.
 SWEEP_LOCK="${SESSION_END_SWEEP_STATE:-$HOME/.claude/state}/git_sweep.lock"
 HEADING="What ran while nobody was here. Tell the user what each report says before other work."
@@ -76,12 +81,13 @@ sweep_idle() {
   flock -n 8
 }
 
-# reports — every report for the project at $PWD, then the two of current state.
+# reports — every report for the project at $PWD, then the three of current state.
 reports() {
   local hist
   hist=$(journal_hist session_start_reports.sh 2>/dev/null) && project_reports "$(dirname "$hist")"
   [[ -s "$GLOBAL" ]] && show "$GLOBAL" " (the nightly check's current state, shown until it clears)"
   [[ -s "$STRAYS" ]] && show "$STRAYS" " (the stray sweep's last finding, shown until it clears)"
+  [[ -s "$ASKS" ]] && show "$ASKS" " (the recommended-option rate's last finding, shown until it clears)"
 }
 
 # main — the reports under one heading, or nothing at all. Its status is
@@ -113,7 +119,8 @@ self_test() {
   printf 'skipped store y\n' > "$fx/global"
   fixed() {  # [<env>…] — the hook, reading only the fixture's reports; the payload is stdin
     env SESSION_START_LAST_STATE="$fx/state" SESSION_START_LAST_GLOBAL="$fx/global" \
-      SESSION_START_LAST_STRAYS="$fx/strays" SESSION_END_SWEEP_STATE="$fx/sweep" "$@" "$self"
+      SESSION_START_LAST_STRAYS="$fx/strays" SESSION_START_LAST_ASKS="$fx/asks" \
+      SESSION_END_SWEEP_STATE="$fx/sweep" "$@" "$self"
   }
   hook() {  # <cwd> [<env>…] — the hook, as the harness invokes it
     local cwd=$1; shift
@@ -135,6 +142,10 @@ self_test() {
   tap_is "the stray report is shown as the sweep's last finding, and stays" \
     "$(hook "$fx/p" | grep -c -e "^== $fx/strays (the stray sweep's last finding" -e '^orphan 7$') $([[ -s "$fx/strays" ]] && echo kept)" "2 kept"
   rm "$fx/strays"
+  printf 'judgment risen\n' > "$fx/asks"
+  tap_is "the rate report is shown as its last finding, and stays" \
+    "$(hook "$fx/p" | grep -c -e "^== $fx/asks (the recommended-option rate's last finding" -e '^judgment risen$') $([[ -s "$fx/asks" ]] && echo kept)" "2 kept"
+  rm "$fx/asks"
   tap_is "with nothing to show it prints nothing" "$(hook "$fx/p")" ""
   printf 'deleted z\n' > "$fx/q/.claude/memory_check.last"
   tap_is "an unattended run's start prints nothing and moves nothing" \

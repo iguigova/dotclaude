@@ -191,6 +191,7 @@
   "theme": "dark-ansi",
   "verbose": true,
   "autoCompactEnabled": false,
+  "cleanupPeriodDays": 365,
   "agentPushNotifEnabled": true,
   "useAutoModeDuringPlan": true
 }

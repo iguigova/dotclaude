@@ -192,5 +192,5 @@
   "verbose": true,
   "autoCompactEnabled": false,
   "agentPushNotifEnabled": true,
-  "useAutoModeDuringPlan": false
+  "useAutoModeDuringPlan": true
 }

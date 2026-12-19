@@ -18,6 +18,8 @@ the loop and a day with it next to a plain setup, in pictures.
 | `settings.json`, `statusline.sh` | Hooks, permissions and the status line. |
 | `index.html` | The page above. |
 | `architecture/` | How the tooling is built, what runs when, and `architecture/model.json`, which places every script in one of eight parts. [The map](https://iguigova.github.io/dotclaude/map/) is drawn from it and the code each time the site is built: the parts, the flows and a page per script. |
+| `shell/`, `keybindings.json` | The shell functions `~/.bashrc` sources, and the key bindings. |
+| `skill_triggers.json` | The prompts that say when each skill should fire. |
 | `pages/` | One part drawn at a time, such as [`gh_pr_structure.py` in C4](https://iguigova.github.io/dotclaude/pages/gh_pr_structure.c4.html). Its line numbers and quotes come from the code. |
 
 The look of my pages and documents is one file, the way the credo is:
@@ -76,7 +78,8 @@ times, and passes only when the reviewer agrees with me on every sample.
 ## Use it
 
 Read it, take what fits. To try the whole setup, clone it to `~/.claude` on a
-machine without one; the scripts resolve paths from `$HOME`.
+machine without one, and source `shell/memcap.sh` from `~/.bashrc`; the
+scripts resolve paths from `$HOME`.
 
 ```bash
 ~/.claude/scripts/selftest.sh
@@ -84,6 +87,9 @@ machine without one; the scripts resolve paths from `$HOME`.
 
 The selftest needs `git`, `python3` with `pytest` and `pytest-cov`, `shellcheck`
 and `uv`.
+
+To bring a machine back, [`architecture/recovery.md`](architecture/recovery.md)
+states what each copy holds and the order to restore in.
 
 ## Edges
 
@@ -95,7 +101,7 @@ and `uv`.
 
 ## How it is published
 
-`~/.claude` is a local-only repo, and everything here, this README and the
+`~/.claude` is a private repo, and everything here, this README and the
 page included, is written there. `scripts/dotclaude_export.sh` copies it, as
 committed, into this repo. It refuses the copy on any denylisted name, token
 shape, Slack id, real email or binary file, runs the copy's selftest, and commits.

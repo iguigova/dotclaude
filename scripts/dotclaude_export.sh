@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Export the publishable part of ~/.claude into a clone of the public dotclaude
-# repo, and commit it there. ~/.claude stays local-only: its history, session
-# histories and memory never leave it.
+# repo, and commit it there. ~/.claude itself stays private: its history, session
+# histories and memory are never exported.
 #
 # Usage:
 #   dotclaude_export.sh [-m "<message>"] <target-clone>
@@ -47,7 +47,7 @@
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 
-ALLOW=(CLAUDE.md credo.md ARCHITECTURE.md architecture '*_guidelines.md' statusline.sh settings.json skills scripts
+ALLOW=(CLAUDE.md credo.md ARCHITECTURE.md architecture '*_guidelines.md' statusline.sh settings.json keybindings.json skill_triggers.json shell skills scripts
        voices index.html pages README.md LICENSE .github)
 KEEP=(.git .claude)
 TOKENS='gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'

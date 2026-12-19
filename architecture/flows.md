@@ -1,7 +1,8 @@
 # Flows
 
 What runs when: on every turn, on a commit, when a session starts and ends,
-each night, and in the two longest workflows, a PR review and a ticket.
+each night, in the daily backup, and in the two longest workflows, a PR
+review and a ticket.
 `architecture/model.json` holds each flow's steps, `scripts/script_map.py
 --check` refuses a step the code does not take, and
 [the map](https://iguigova.github.io/dotclaude/map/) draws each one.
@@ -78,11 +79,12 @@ SessionStart hooks run before the first turn:
 - `scripts/session_start_reports.sh` shows what ran while nobody was here.
   Each unattended run adds a report to the project's `.claude/`:
   `memory_check.last`, `session_end.last` or `git_sweep.last`, each shown
-  once, whole, and moved aside. Three reports of current state,
+  once, whole, and moved aside. Four reports of current state,
   `~/.claude/memory_check.last` from the nightly check,
-  `~/.claude/stray_sweep.last` from the stray sweep and
-  `~/.claude/ask_rate.last` from the recommended-option rate, are shown
-  while they exist; each writer removes its own once nothing is left.
+  `~/.claude/stray_sweep.last` from the stray sweep,
+  `~/.claude/ask_rate.last` from the recommended-option rate and
+  `~/.claude/machine_backup.last` from the backup, are shown while they
+  exist; each writer removes its own once nothing is left.
 - `scripts/session_start_notes.sh` reports the note queue through
   `journal_queue.sh`.
 
@@ -104,7 +106,7 @@ detached through `detach.sh`, so the hook returns at once:
   judgment calls more often than in the 90 days before. Every session end also runs the
   stray sweep once that session's Claude Code process has exited, so the
   next session sees what the last one left running.
-- **Export.** `~/.claude` is a local-only repo. For each new commit,
+- **Export.** `~/.claude` is a private repo. For each new commit,
   `scripts/session_end_export.sh` runs `scripts/dotclaude_export.sh`, which
   copies the allowlisted part into the public dotclaude clone, refuses any
   name in `dotclaude_denylist.txt`, runs the copy's selftest and commits;
@@ -126,6 +128,18 @@ only when its `verify` command passes and `memory_lint.sh` passes the store.
 `scripts/git_fact.sh` checks a claim about a file in a repository. A
 project's facts live in `~/.claude/projects/<slug>/memory/`;
 `architecture/building.md` states which repository versions them.
+
+## Backup
+
+A systemd user timer, which `scripts/machine_backup.py install` writes, runs
+`scripts/machine_backup.py run` once a day and catches up a missed day;
+`/backup` runs it on request. It files the downloads folder through
+`backup_downloads_lib.py`, puts the small files on a private repository through
+`backup_data_lib.py` and sends the large folders and the sessions to another
+PC through `backup_pc_lib.py`, where `backup_receive.sh` takes them in. Each
+step stands alone. [`architecture/recovery.md`](recovery.md)
+states what holds what and how
+to recover.
 
 ## PR review
 

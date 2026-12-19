@@ -43,13 +43,14 @@
     },
     {
       "name": "unattended runs",
-      "purpose": "What runs while nobody is here, at a session's end or on the nightly timer, and the reports the next session shows.",
+      "purpose": "What runs while nobody is here, at a session's end or on a timer, the machine's backup among it, and the reports the next session shows.",
       "shares": "Each run detaches, holds a lock, and leaves one report in the project's .claude/ that session_start_reports.sh shows once.",
-      "state": ["<project>/.claude/session_end.last", "<project>/.claude/git_sweep.last", "~/.claude/stray_sweep.last", "~/.claude/ask_rate.last", "the public dotclaude clone"],
+      "state": ["<project>/.claude/session_end.last", "<project>/.claude/git_sweep.last", "~/.claude/stray_sweep.last", "~/.claude/ask_rate.last", "~/.claude/machine_backup.last", "~/.claude/state/machine_backup.ran", "the public dotclaude clone"],
       "scripts": [
         "session_end_notes.sh", "session_end_notes_run.sh", "session_end_notes_report.sh", "session_end_sweep.sh",
         "git_sweep.sh", "stray_sweep.py", "stray_temps.py", "ask_rate.py", "session_end_export.sh", "dotclaude_export.sh",
-        "session_start_reports.sh", "session_start_notes.sh", "memory_schedule.sh"
+        "session_start_reports.sh", "session_start_notes.sh", "memory_schedule.sh", "machine_backup.py", "backup_setup_lib.py",
+        "backup_data_lib.py", "backup_pc_lib.py", "backup_downloads_lib.py", "backup_receive.sh"
       ]
     },
     {
@@ -90,10 +91,18 @@
       "shares": "Each reads the scripts' headers and code and writes nothing a person maintains.",
       "state": [],
       "scripts": ["inventory.py", "script_find.py", "hook_list.py", "page_refs.py", "script_map.py", "script_map_pages.py"]
+    },
+    {
+      "name": "machine health",
+      "purpose": "What this machine is doing now: its heat, its fans, its memory and the processes that keep it busy.",
+      "shares": "Each reads the kernel's own figures, from /proc and /sys, and changes nothing.",
+      "state": [],
+      "scripts": ["machine_heat.py"]
     }
   ],
   "triggers": [
-    {"by": "timer", "runs": "memory_check.sh", "why": "memory_schedule.sh installs a systemd user timer that runs memory_check.sh --all at 04:30"}
+    {"by": "timer", "runs": "memory_check.sh", "why": "memory_schedule.sh installs a systemd user timer that runs memory_check.sh --all at 04:30"},
+    {"by": "timer", "runs": "machine_backup.py", "why": "machine_backup.py install writes a systemd user timer that runs machine_backup.py run every day"}
   ],
   "exceptions": {
     "drop": [
@@ -146,6 +155,16 @@
         ["memory_check.sh", "memory_fact.sh"],
         ["memory_fact.sh", "memory_lint.sh"],
         ["memory_check.sh", "journal.sh"]
+      ]
+    },
+    {
+      "name": "backup",
+      "steps": [
+        ["timer", "machine_backup.py"],
+        ["skill:backup", "machine_backup.py"],
+        ["machine_backup.py", "backup_downloads_lib.py"],
+        ["machine_backup.py", "backup_data_lib.py"],
+        ["machine_backup.py", "backup_pc_lib.py"]
       ]
     },
     {

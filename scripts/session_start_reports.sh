@@ -20,7 +20,7 @@
 # and then moves each to ~/.claude/state/last/<project>/, so each is shown once.
 # Their writers add to an unread report rather than replace it.
 #
-# It also prints three reports of current state, which their writers remove
+# It also prints four reports of current state, which their writers remove
 # once nothing is left to report, so each is shown while it exists and never
 # moved:
 #   ~/.claude/memory_check.last  the stores the nightly check skipped or failed
@@ -32,14 +32,21 @@
 #   ~/.claude/ask_rate.last      a rise in how often the user takes the
 #                      recommended option on judgment calls, as the daily
 #                      sweep's ask_rate.py last measured it
+#   ~/.claude/machine_backup.last  each step of the machine's backup that was
+#                      skipped or failed in its last run, and the downloads
+#                      that wait for the user
+#
+# A backup whose last full run is over BACKUP_DAYS days old is said too, since
+# a run that never starts writes no report.
 #
 # The project is the one the payload's cwd lies in (project_file.sh --root),
 # found by its history. It exits 0 on every path, since a session starts
 # whether or not a report is readable, and prints nothing for an unattended run
 # (CLAUDE_TOOLING_UNATTENDED), which is nobody's session.
 # SESSION_START_LAST_STATE names another folder for the moved reports, and
-# SESSION_START_LAST_GLOBAL, SESSION_START_LAST_STRAYS and
-# SESSION_START_LAST_ASKS the other three.
+# SESSION_START_LAST_GLOBAL, SESSION_START_LAST_STRAYS, SESSION_START_LAST_ASKS
+# and SESSION_START_LAST_BACKUP the other four; SESSION_START_BACKUP_RAN names
+# the file a full backup run touches.
 set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 
@@ -51,6 +58,9 @@ STATE="${SESSION_START_LAST_STATE:-$HOME/.claude/state/last}"
 GLOBAL="${SESSION_START_LAST_GLOBAL:-$HOME/.claude/memory_check.last}"
 STRAYS="${SESSION_START_LAST_STRAYS:-$HOME/.claude/stray_sweep.last}"
 ASKS="${SESSION_START_LAST_ASKS:-$HOME/.claude/ask_rate.last}"
+BACKUP="${SESSION_START_LAST_BACKUP:-$HOME/.claude/machine_backup.last}"
+BACKUP_RAN="${SESSION_START_BACKUP_RAN:-$HOME/.claude/state/machine_backup.ran}"
+BACKUP_DAYS=3
 # The lock session_end_sweep.sh holds for a sweep's whole run, named by its own variable.
 SWEEP_LOCK="${SESSION_END_SWEEP_STATE:-$HOME/.claude/state}/git_sweep.lock"
 HEADING="What ran while nobody was here. Tell the user what each report says before other work."
@@ -81,13 +91,22 @@ sweep_idle() {
   flock -n 8
 }
 
-# reports — every report for the project at $PWD, then the three of current state.
+# late_backup — say so when the last full backup run is over BACKUP_DAYS days old.
+late_backup() {
+  local late
+  late=$(find "$BACKUP_RAN" -mmin +$((BACKUP_DAYS * 1440)) -printf '%TF' 2>/dev/null)
+  [[ -z "$late" ]] || printf '== machine_backup ==\nthe last full backup ran on %s, over %s days ago: run /backup\n\n' "$late" "$BACKUP_DAYS"
+}
+
+# reports — every report for the project at $PWD, then the four of current state.
 reports() {
   local hist
   hist=$(journal_hist session_start_reports.sh 2>/dev/null) && project_reports "$(dirname "$hist")"
   [[ -s "$GLOBAL" ]] && show "$GLOBAL" " (the nightly check's current state, shown until it clears)"
   [[ -s "$STRAYS" ]] && show "$STRAYS" " (the stray sweep's last finding, shown until it clears)"
   [[ -s "$ASKS" ]] && show "$ASKS" " (the recommended-option rate's last finding, shown until it clears)"
+  [[ -s "$BACKUP" ]] && show "$BACKUP" " (the machine backup's last run, shown until a run is clean)"
+  late_backup
 }
 
 # main — the reports under one heading, or nothing at all. Its status is
@@ -120,6 +139,7 @@ self_test() {
   fixed() {  # [<env>…] — the hook, reading only the fixture's reports; the payload is stdin
     env SESSION_START_LAST_STATE="$fx/state" SESSION_START_LAST_GLOBAL="$fx/global" \
       SESSION_START_LAST_STRAYS="$fx/strays" SESSION_START_LAST_ASKS="$fx/asks" \
+      SESSION_START_LAST_BACKUP="$fx/backup" SESSION_START_BACKUP_RAN="$fx/ran" \
       SESSION_END_SWEEP_STATE="$fx/sweep" "$@" "$self"
   }
   hook() {  # <cwd> [<env>…] — the hook, as the harness invokes it
@@ -146,6 +166,15 @@ self_test() {
   tap_is "the rate report is shown as its last finding, and stays" \
     "$(hook "$fx/p" | grep -c -e "^== $fx/asks (the recommended-option rate's last finding" -e '^judgment risen$') $([[ -s "$fx/asks" ]] && echo kept)" "2 kept"
   rm "$fx/asks"
+  printf 'skipped pictures\n' > "$fx/backup"
+  tap_is "the backup's report is shown as its last run, and stays" \
+    "$(hook "$fx/p" | grep -c -e "^== $fx/backup (the machine backup's last run" -e '^skipped pictures$') $([[ -s "$fx/backup" ]] && echo kept)" "2 kept"
+  rm "$fx/backup"
+  touch -d '-4310 minutes' "$fx/ran"
+  tap_is "a backup run within three days says nothing" "$(hook "$fx/p")" ""
+  touch -d '-4330 minutes' "$fx/ran"
+  tap_is "one over three days old is said" "$(hook "$fx/p" | grep -c 'over 3 days ago: run /backup')" 1
+  rm "$fx/ran"
   tap_is "with nothing to show it prints nothing" "$(hook "$fx/p")" ""
   printf 'deleted z\n' > "$fx/q/.claude/memory_check.last"
   tap_is "an unattended run's start prints nothing and moves nothing" \

@@ -10,7 +10,7 @@
 #   tooling_commit.sh --help
 #   tooling_commit.sh --self-test
 #
-# A tooling repo is a local-only repo — no remote — that carries a selftest at
+# A tooling repo has no remote, or one its user opted in, and carries a selftest at
 # scripts/selftest.sh or .claude/scripts/selftest.sh. Nothing it holds is
 # published, so a commit there is a backup point and needs no approval. A repo
 # with a remote is refused: a commit there reaches a team, and stays the user's.

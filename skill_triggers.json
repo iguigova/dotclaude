@@ -1,0 +1,83 @@
+{
+  "timelog": [
+    {"prompt": "log my time", "fires": true},
+    {"prompt": "bill today's work to Jira", "fires": true},
+    {"prompt": "add a timing log line to the deploy script", "fires": false}
+  ],
+  "notes": [
+    {"prompt": "show my open notes", "fires": true},
+    {"prompt": "what notes are still open in the queue?", "fires": true},
+    {"prompt": "write release notes for version 2.3", "fires": false}
+  ],
+  "review:bot": [
+    {"prompt": "address the greptile comments on https://github.com/acme/api/pull/42 and reply", "fires": true},
+    {"prompt": "the bot left comments on acme/api#42, deal with them and answer each thread", "fires": true},
+    {"prompt": "review https://github.com/acme/api/pull/42", "fires": false}
+  ],
+  "audit": [
+    {"prompt": "audit the script scripts/deploy.sh", "fires": true},
+    {"prompt": "add a retry to scripts/deploy.sh", "fires": false}
+  ],
+  "benchmark": [
+    {"prompt": "benchmark our retry approach against industry best practice", "fires": true},
+    {"prompt": "benchmark this SQL query's speed on staging", "fires": false}
+  ],
+  "voice": [
+    {"prompt": "does this sound like me? \"I have spent ten years building payment systems that never drop a transaction.\"", "fires": true},
+    {"prompt": "check the voice of this post before I publish it: \"Shipped the new search today. It is fast, and it finds what you meant.\"", "fires": true},
+    {"prompt": "which parts of this update don't sound like me? \"The import ran overnight. It moved every record but one, and that one is a duplicate we'll merge by hand.\"", "fires": true},
+    {"prompt": "turn up the volume in the voice recording script", "fires": false}
+  ],
+  "review:ping": [
+    {"prompt": "can you please post to the scrum teams the links to all of the open PRs for this ticket?", "fires": true},
+    {"prompt": "ask the team in slack to review the PRs for ABC-123", "fires": true},
+    {"prompt": "share ABC-42's pull requests in the team channel for review", "fires": true},
+    {"prompt": "I've pushed the fixes, ask Sam in the review thread to take another look at ABC-123's PR", "fires": true},
+    {"prompt": "post the new PR for ABC-42 in the existing review thread", "fires": true},
+    {"prompt": "review https://github.com/acme/api/pull/42", "fires": false},
+    {"prompt": "address the bot comments on acme/api#42", "fires": false}
+  ],
+  "standup": [
+    {"prompt": "write today's standup", "fires": true},
+    {"prompt": "post my async update", "fires": true},
+    {"prompt": "what is a stand-up meeting for?", "fires": false}
+  ],
+  "postmortem": [
+    {"prompt": "write a post-mortem for ABC-1234", "fires": true},
+    {"prompt": "what does blameless mean in incident reviews?", "fires": false}
+  ],
+  "review:thread": [
+    {"prompt": "here's a Slack thread https://acme.slack.com/archives/C00000000/p1790000000000100 can you help me answer it?", "fires": true},
+    {"prompt": "what is our Slack retention policy?", "fires": false},
+    {"prompt": "answer this Slack thread https://acme.slack.com/archives/C00000000/p1790000000000100 and put the full answer on its ticket", "fires": true}
+  ],
+  "ticket": [
+    {"prompt": "take on ticket ABC-1234", "fires": true},
+    {"prompt": "work ABC-1234 through to done", "fires": true},
+    {"prompt": "what's the priority field on ABC-1234?", "fires": false}
+  ],
+  "qa": [
+    {"prompt": "hand ABC-1234 to QA with testing instructions and evidence", "fires": true},
+    {"prompt": "what does QA stand for?", "fires": false}
+  ],
+  "review:pr": [
+    {"prompt": "review https://github.com/acme/api/pull/42", "fires": true},
+    {"prompt": "can you review acme/api#42 for me and tell me if it is safe to merge", "fires": true},
+    {"prompt": "address the greptile comments on https://github.com/acme/api/pull/42 and reply", "fires": false},
+    {"prompt": "ask the team in slack to review the PRs for ABC-12", "fires": false},
+    {"prompt": "review acme/api#42, approve it and update the ticket", "fires": true}
+  ],
+  "backup": [
+    {"prompt": "back up this machine now", "fires": true},
+    {"prompt": "what is left out of my laptop's backup?", "fires": true},
+    {"prompt": "bring back last month's pictures from the backup", "fires": true},
+    {"prompt": "add a backup column to the orders table migration", "fires": false}
+  ],
+  "hot": [
+    {"prompt": "why is the computer running hot", "fires": true},
+    {"prompt": "my laptop's fans are loud, is something stuck?", "fires": true},
+    {"prompt": "what is using all the CPU on this machine?", "fires": true},
+    {"prompt": "show me this computer's heat, memory and CPU usage", "fires": true},
+    {"prompt": "the checkout API's CPU alarm fired in staging, find the slow endpoint", "fires": false}
+  ]
+}

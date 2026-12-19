@@ -61,6 +61,7 @@ On a new Linux machine:
    public one when the private one is gone.
 3. **Bring the setup back.** Clone the `backup` repo to the folder its README
    names, and write that folder's path to `~/.config/machine_backup/setup`.
+   When that folder sits inside another repository, clone the outer one first.
 4. **Restore the small files** into an empty folder, one item at a time, with
    `machine_backup.py restore <item> <folder>`, then move each into place.
    Start with the SSH keys. Put the desktop keyring back before the browser
@@ -73,8 +74,9 @@ On a new Linux machine:
    `machine_backup.py install <setup>`.
 8. **Join a project's own account** with `claude_account.sh sync <dir>`, and
    sign in to Claude Code in each account.
-9. **Check it:** `selftest.sh` passes, and `machine_backup.py show` lists
-   nothing under repositories on this machine alone.
+9. **Check it:** with the tools `README.md` names under "Use it" installed,
+   `selftest.sh` passes, and `machine_backup.py show` lists nothing under
+   repositories on this machine alone.
 
 `restore` writes only into an empty folder, so it never replaces a file. Globs
 after the folder bring back a part: `restore pictures ~/back '202607__'`.

@@ -85,8 +85,9 @@ scripts resolve paths from `$HOME`.
 ~/.claude/scripts/selftest.sh
 ```
 
-The selftest needs `git`, `python3` with `pytest` and `pytest-cov`, `shellcheck`
-and `uv`.
+The selftest needs `git`, `jq`, `rev`, `xz`, `uv`, `shellcheck`, and `python3` with
+`pytest`, `pytest-cov` and `yaml`. `scripts/install_shellcheck.sh` installs
+`shellcheck`.
 
 To bring a machine back, [`architecture/recovery.md`](architecture/recovery.md)
 states what each copy holds and the order to restore in.

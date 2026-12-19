@@ -80,6 +80,22 @@ class Pc:
         if packed:
             raise Failed(f"tar exited {packed} packing {base}")
 
+    def get(self, root: str, names: list[str], folder: Path) -> None:
+        """Unpack the named files into folder as they arrive, since together they can be larger than memory."""
+        with tempfile.TemporaryFile() as listed, tempfile.TemporaryFile() as said, open(os.devnull, "wb") as sink:
+            listed.write(joined(names))
+            listed.seek(0)
+            asked = subprocess.Popen([*self.command, f"get {root}"], stdin=listed, stdout=subprocess.PIPE, stderr=said)
+            try:
+                untar(folder, f"what the PC sent of {root}", stdin=asked.stdout)
+                # tar stops at the archive's end mark, and the PC still has the padding after it to send.
+                shutil.copyfileobj(asked.stdout, sink)
+            finally:
+                asked.stdout.close()
+                status = asked.wait()
+                said.seek(0)
+                self.answer(subprocess.CompletedProcess(asked.args, status, b"", said.read()))
+
     def sums(self, root: str, names: list[str]) -> dict[str, str]:
         entries = self.ask("sums", root, joined(names)).decode().split("\0")
         return {e[66:]: e[:64] for e in entries if e}
@@ -223,7 +239,7 @@ def expire(item: Item, volumes: list[str], pc: Pc, now: float, here_days: int, p
 
 
 def untar(folder: Path, what: str, *flags: str, **given) -> None:
-    """Unpack a tar, given as subprocess.run's stdin or input, into folder, readable by the user alone."""
+    """Unpack a tar, given as subprocess.run's stdin, into folder, readable by the user alone."""
     if subprocess.run(["tar", "-C", str(folder), *flags, "-xf", "-"], umask=0o077, **given).returncode:
         raise Failed(f"{what} does not unpack")
 
@@ -251,7 +267,7 @@ def fetch(item: Item, pc: Pc, folder: Path, only: tuple[str, ...] = ()) -> int:
     names = [n for n in pc.listing(root) if not only or matches(Path(n), only)]
     if not names:
         raise Failed(f"the PC holds nothing of {item.name} to restore")
-    untar(folder, f"what the PC sent for {item.name}", input=pc.ask("get", root, joined(names)))
+    pc.get(root, names, folder)
     if item.handler == "sessions":
         unpack_all(folder, names)
     return len(names)
@@ -326,12 +342,25 @@ def self_test_files(t, d: Path, pc: Pc) -> None:
     (d / "back").mkdir()
     t.check(fetch(item, pc, d / "back", ("sub",)) == 1 and (d / "back/sub/b c.txt").read_text() == "sub/b c.txt", "a part is restored")
     t.check("holds nothing" in self_test_refusal(lambda: fetch(item, pc, d / "back", ("none",))), "nothing to restore is a failure")
+    self_test_streams(t, d, item, pc)
     (d / "bare").mkdir()
     bare = Item("s", "b", "personal", "files", str(d / "bare"), "Docs")
     t.check("nothing to back up" in self_test_refusal(lambda: send_files(bare, [], pc)), "an empty folder is a failure")
     deaf = Pc(("bash", "-c", 'case "$0" in put*) cat >/dev/null ;; esac'))
     t.check("1 files did not arrive" in self_test_refusal(lambda: send_files(item, [], deaf)), "a file that did not arrive is a failure")
     t.check("tar exited" in self_test_refusal(lambda: pc.put("personal/Docs", src, ["vanished"])), "a file tar cannot read is a failure")
+
+
+def self_test_streams(t, d: Path, item: Item, pc: Pc) -> None:
+    """A PC that sends the end of its answer only once the start of it is on this disk."""
+    back, real = d / "streamed", pc.command[2]
+    back.mkdir()
+    wait = f'for _ in $(seq 100); do [ -e "{back}/-a.txt" ] && exec cat; sleep 0.05; done; exit 1'
+    slow = Pc(("bash", "-c", f'case "$0" in get*) {real} | {{ head -c 10240; {wait}; }} ;; *) {real} ;; esac'))
+    got = self_test_refusal(lambda: fetch(item, slow, back))
+    t.check(got == "no refusal" and len(list(back.rglob("*.*"))) == 2, "a restore is written as it arrives, never held whole", got)
+    cut = Pc(("bash", "-c", f'case "$0" in get*) echo why >&2; exit 255 ;; *) {real} ;; esac'))
+    t.check(self_test_refusal(lambda: fetch(item, cut, back)).endswith("answer: why"), "a PC lost during a restore is named as the cause")
 
 
 def self_test_id(n: int) -> str:

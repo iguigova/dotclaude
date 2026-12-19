@@ -23,6 +23,9 @@ case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, "
 
 ROOT_RE='^(personal|work)/[A-Za-z0-9_-]+$'
 SESSIONS_RE='^(personal|work)/sessions$'
+# 1 MB in tar's units of 512 bytes: Windows sends small writes over ssh at a
+# tenth of the speed.
+BLOCKS=2048
 # A name that leaves <root>: absolute, or with .. as one of its folders.
 OUTSIDE_RE='(^|/)\.\.(/|$)|^/'
 
@@ -63,7 +66,7 @@ serve() {  # <verb> <root>
   case "$1" in
     list) find . -type f -printf '%s %T@ %P\0' ;;
     put)  tar -xf - ;;
-    get)  named tar --null -T - -cf - ;;
+    get)  named tar --null -T - -b "$BLOCKS" -cf - ;;
     sums) named xargs -0 -r sha256sum -z -b -- ;;
     drop) drop "$2" ;;
     *)    refuse "unknown request: $1" ;;
@@ -86,6 +89,7 @@ self_test() {
   tap_is "sums hashes the named files" "$(printf 'a b.txt\0' | ask 'sums personal/P' | tr '\0' '\n' | cut -d' ' -f1)" \
     "$(printf one | sha256sum | cut -d' ' -f1)"
   tap_is "get packs the named files" "$(printf 'd/é.txt\0' | ask 'get personal/P' | tar -xOf -)" two
+  tap_is "get writes whole blocks of 1 MB" "$(printf 'd/é.txt\0' | ask 'get personal/P' | wc -c)" 1048576
   tap_is "a name leaving the folder is refused" "$(printf '../x\0' | ask 'sums personal/P' 2>/dev/null; echo $?)" 1
   tap_is "so is an absolute one" "$(printf '/etc/hostname\0' | ask 'get personal/P' 2>/dev/null | wc -c)" 0
   tap_is "two dots inside a name are a name" "$(printf 'no..pe\0' | ask 'drop personal/sessions'; echo $?)" 0

@@ -17,7 +17,7 @@ the loop and a day with it next to a plain setup, in pictures.
 | `scripts/` | The scripts the rules and skills call. Each offers `--self-test`. |
 | `settings.json`, `statusline.sh` | Hooks, permissions and the status line. |
 | `index.html` | The page above. |
-| `architecture/` | How the tooling is built, what runs when, and `architecture/model.json`, which places every script in one of eight parts. [The map](https://iguigova.github.io/dotclaude/map/) is drawn from it and the code each time the site is built: the parts, the flows and a page per script. |
+| `architecture/` | How the tooling is built, what runs when, and `architecture/model.json`, which places every script in one of nine parts. [The map](https://iguigova.github.io/dotclaude/map/) is drawn from it and the code each time the site is built: the parts, the flows and a page per script. |
 | `shell/`, `keybindings.json` | The shell functions `~/.bashrc` sources, and the key bindings. |
 | `skill_triggers.json` | The prompts that say when each skill should fire. |
 | `pages/` | One part drawn at a time, such as [`gh_pr_structure.py` in C4](https://iguigova.github.io/dotclaude/pages/gh_pr_structure.c4.html). Its line numbers and quotes come from the code. |

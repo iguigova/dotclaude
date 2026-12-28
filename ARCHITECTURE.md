@@ -34,6 +34,7 @@ places each script and states each part, and `scripts/script_map.py
 | workflow engines | The steps a skill would otherwise do by hand: they compose the adapters and decide what to post, and the skill keeps the judgement. | Each writes to people only through an adapter, after draft_gate.py has seen the writing skill loaded. | nothing |
 | introspection | The system described from its own code: the census, the search by header, the hook list, a page's filled references and this map. | Each reads the scripts' headers and code and writes nothing a person maintains. | nothing |
 | machine health | What this machine is doing now: its heat, its fans, its memory and the processes that keep it busy. | Each reads the kernel's own figures, from /proc and /sys, and changes nothing. | nothing |
+| picture pages | Make a page that explains with a picture: find a free photo, and see the page as its readers will. | The dk skill runs both, and keeps the judgement. | nothing |
 <!-- parts:end -->
 
 [The map](https://iguigova.github.io/dotclaude/map/) tells each flow as a

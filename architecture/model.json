@@ -101,6 +101,13 @@
       "shares": "Each reads the kernel's own figures, from /proc and /sys, and changes nothing.",
       "state": [],
       "scripts": ["machine_heat.py"]
+    },
+    {
+      "name": "picture pages",
+      "purpose": "Make a page that explains with a picture: find a free photo, and see the page as its readers will.",
+      "shares": "The dk skill runs both, and keeps the judgement.",
+      "state": [],
+      "scripts": ["commons_photo.py", "page_shots.sh"]
     }
   ],
   "triggers": [

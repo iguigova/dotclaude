@@ -13,7 +13,13 @@ harness enforces it here. ``denied`` writes the blocked call to
 ``~/.claude/state/blocked/<session_id>.json``. While that file exists, ``gate``
 denies every tool call but ``AskUserQuestion``, and its reason tells the model
 to end the turn asking for the grant. ``clear`` removes the file when the user
-replies, answers that question, or the session ends.
+replies, answers that question, or the session ends. A command the user runs
+with ``!`` fires neither event, so the gate holds until their next message.
+
+When auto mode's reviewer was unavailable, nobody judged the call, and the
+denial asks for the identical call again. ``gate`` lets that one repeat
+through, once, and auto mode reviews it: a repeat that is blocked too is held
+like any other block, and one that runs leaves nothing blocked.
 
 Each mode reads the hook payload on stdin and exits 0. A payload it cannot
 read gates nothing: a gate that failed closed would stop the whole session.
@@ -22,6 +28,7 @@ The ``PermissionDenied`` event fires for auto-mode denials only
 sandbox refusal or a 403 still rests on the rule in ``CLAUDE.md``.
 BLOCK_GATE_DIR names another directory for the records.
 """
+import hashlib
 import json
 import os
 import sys
@@ -33,6 +40,7 @@ from tap import Tap
 
 ASKS = {'AskUserQuestion'}
 SUMMARY_LIMIT = 300
+UNREVIEWED = 'classifier unavailable'
 
 
 def record_dir():
@@ -54,16 +62,40 @@ def summary(tool_input):
     return text if len(text) <= SUMMARY_LIMIT else text[:SUMMARY_LIMIT] + '…'
 
 
-def record(payload):
+def digest(payload):
+    """The call itself, its tool and command, as a hash: a description may be reworded."""
+    tool_input = payload.get('tool_input')
+    same = tool_input.get('command') if isinstance(tool_input, dict) else None
+    text = json.dumps([payload.get('tool_name'), same or tool_input], sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def record(payload, before):
+    """The blocked call; ``repeat`` is the call that may be sent again, if it was not already."""
+    reason = payload.get('reason') or 'no reason given'
+    call = digest(payload)
+    again = UNREVIEWED in reason.lower() and before.get('repeated') != call
     return {'tool': payload.get('tool_name') or '?',
             'call': summary(payload.get('tool_input')),
-            'reason': payload.get('reason') or 'no reason given'}
+            'reason': reason,
+            'repeat': call if again else None}
+
+
+def read_record(path):
+    """The session's record, or {} when there is none to read."""
+    try:
+        held = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return held if isinstance(held, dict) else {}
 
 
 def denial(blocked):
     """The PreToolUse output that refuses a call while ``blocked`` stands."""
+    repeat = ('If the denial asked for the identical call again, send it once '
+              'now, before anything else. Otherwise: ' if blocked.get('repeat') else '')
     reason = (f"Auto mode blocked {blocked['tool']} ({blocked['reason']}): "
-              f"{blocked['call']}. The user's rule: a blocked call is a "
+              f"{blocked['call']}. {repeat}The user's rule: a blocked call is a "
               f"question, never a skip. End this turn now on that question: "
               f"name the blocked call, why the task needs it, and how to "
               f"grant it (approve it on retry, a permission rule, or "
@@ -79,7 +111,7 @@ def denied(payload):
     if path is None:
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record(payload)))
+    path.write_text(json.dumps(record(payload, read_record(path))))
     return None
 
 
@@ -87,9 +119,11 @@ def gate(payload):
     path = record_path(payload)
     if path is None or payload.get('tool_name') in ASKS:
         return None
-    try:
-        blocked = json.loads(path.read_text())
-    except (OSError, ValueError):
+    blocked = read_record(path)
+    if 'tool' not in blocked:
+        return None
+    if blocked.get('repeat') == digest(payload):
+        path.write_text(json.dumps({'repeated': blocked['repeat']}))
         return None
     return denial(blocked)
 
@@ -118,6 +152,36 @@ def check(name, expected, actual):
     return SELF_TEST.check(
         expected == actual, name,
         f'expected {expected!r}', f'got      {actual!r}')
+
+
+def self_test_repeat(decision):
+    def call(command, tool='Bash', reason='Classifier unavailable', session='r1', **said):
+        return json.dumps({'session_id': session, 'tool_name': tool, 'reason': reason,
+                           'tool_input': {'command': command, **said}})
+
+    run('denied', call('git push', description='Push'))
+    held = run('gate', call('git push -f'))
+    check('an unreviewed block holds any other call, and says to repeat', ('deny', True),
+          (decision(held), 'send it once' in held))
+    check('the same command under another tool is another call', 'deny',
+          decision(run('gate', call('git push', tool='Other'))))
+    check('the identical call may be sent again, its description reworded', None,
+          decision(run('gate', call('git push', description='Push it'))))
+    check('once the repeat runs, nothing is held', None, decision(run('gate', call('ls'))))
+    run('denied', call('git push'))
+    again = run('gate', call('git push'))
+    check('a repeat blocked too is held, with no third try', ('deny', False),
+          (decision(again), 'send it once' in again))
+    run('clear', call('x'))
+    run('denied', call('rm x', reason='[Destructive]'))
+    check('a call auto mode judged may not be repeated', 'deny', decision(run('gate', call('rm x'))))
+    record_path({'session_id': 'r1'}).write_text('[]')
+    check('a record that is no object holds nothing', None, decision(run('gate', call('ls'))))
+    fetch = {'session_id': 'r2', 'tool_name': 'WebFetch', 'reason': 'Classifier unavailable'}
+    run('denied', json.dumps({**fetch, 'tool_input': {'url': 'https://a.example', 'prompt': 'p'}}))
+    check('a call with no command is compared whole, in any order', ('deny', None),
+          tuple(decision(run('gate', json.dumps({**fetch, 'tool_input': {'prompt': 'p', 'url': u}})))
+                for u in ('https://b.example', 'https://a.example')))
 
 
 def self_test():
@@ -150,6 +214,7 @@ def self_test():
         check('once the user answers, calls run again', None,
               decision(run('gate', call('Bash'))))
         check('clearing twice is harmless', '', run('clear', call('x')))
+        self_test_repeat(decision)
         check('an unreadable payload gates nothing', '', run('gate', 'not json'))
         check('a payload with no session gates nothing', '',
               run('gate', json.dumps({'tool_name': 'Bash'})))

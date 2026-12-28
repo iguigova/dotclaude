@@ -23,6 +23,7 @@ it, with what it stored:
 
 ```
 /plugin uninstall gates
+/plugin marketplace remove dotclaude
 ```
 
 ## Edges
@@ -31,6 +32,10 @@ it, with what it stored:
   back too, and a request with no question mark passes.
 - It sends a reply back once. If the next reply still asks in prose, the turn
   ends.
+- When auto mode's reviewer is unavailable, the block gate lets the identical
+  command through once more, for auto mode to review again.
+- A command you run with `!` doesn't release the block gate. Your next message
+  does.
 - The block gate sees only what auto mode blocks, not a deny rule or a
   sandbox refusal.
 - The question dialog needs an interactive session, so leave the plugin out

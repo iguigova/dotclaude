@@ -79,5 +79,12 @@
     {"prompt": "what is using all the CPU on this machine?", "fires": true},
     {"prompt": "show me this computer's heat, memory and CPU usage", "fires": true},
     {"prompt": "the checkout API's CPU alarm fired in staging, find the slow endpoint", "fires": false}
+  ],
+  "dk": [
+    {"prompt": "explain how a mechanical watch works as a DK answer", "fires": true},
+    {"prompt": "give that to me as a DK reply", "fires": true},
+    {"prompt": "make a DK page about volcanoes", "fires": true},
+    {"prompt": "which DK books are good for a seven-year-old?", "fires": false},
+    {"prompt": "explain how a mechanical watch works", "fires": false}
   ]
 }

@@ -19,6 +19,10 @@
 # other file is replaced by the copy, so a file removed from the source is
 # removed from the target too.
 #
+# A plugin installs from its own folder alone, so the scripts plugin/ runs are
+# copied into the export's plugin/scripts/ from its scripts/. The source holds
+# each once, and the copy's selftest runs the bundled ones too.
+#
 # The copy is refused, and nothing is committed, when any of these hit:
 #   - a line of the denylist: one extended regex per line, matched without
 #     case. It lives in the source as dotclaude_denylist.txt and is not on the
@@ -48,7 +52,8 @@ set -uo pipefail
 case "${1:-}" in -h|--help) awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit 0 ;; esac
 
 ALLOW=(CLAUDE.md credo.md ARCHITECTURE.md architecture '*_guidelines.md' statusline.sh settings.json keybindings.json skill_triggers.json shell skills scripts
-       voices index.html pages README.md LICENSE .github)
+       voices index.html pages README.md LICENSE .github .claude-plugin plugin)
+PLUGIN_SCRIPTS=(ask_gate.py block_gate.py hook_lib.py tap.py)
 KEEP=(.git .claude)
 TOKENS='gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
 TOKEN_OK='^AKIAIOSFODNN7EXAMPLE$'  # AWS's documented example key, used as a fixture
@@ -200,12 +205,21 @@ clear_target() {
   done
 }
 
+# bundle_plugin <target> — copy the scripts the plugin's hooks run into it.
+bundle_plugin() {
+  local f
+  [[ -d "$1/plugin" ]] || return 0
+  mkdir -p "$1/plugin/scripts"
+  for f in "${PLUGIN_SCRIPTS[@]}"; do cp -p -- "$1/scripts/$f" "$1/plugin/scripts/$f" || return 1; done
+}
+
 export_to() {  # <src> <target> <message>
   local src=$1 dst=$2 msg=$3 sha log
   check_ends "$src" "$dst"
   sha=$(git -C "$src" rev-parse --short HEAD)
   clear_target "$dst"
   archive_allowed "$src" | tar -x -C "$dst" || die "git archive of $src failed"
+  bundle_plugin "$dst" || refuse "$dst" "the plugin runs a script the copy does not hold"
 
   scan "$dst" "$src/dotclaude_denylist.txt" >&2 || refuse "$dst" "the copy holds the hits above"
   [[ -x "$dst/scripts/selftest.sh" ]] || refuse "$dst" "the copy has no executable scripts/selftest.sh"
@@ -309,6 +323,17 @@ self_test() {
   out=$(run "dirty") && tap_not_ok "a dirty target is refused" "a dirty target was exported into" || { grep -q "uncommitted changes" <<<"$out" && tap_ok "a dirty target is refused" || tap_not_ok "a dirty target is refused" "dirty: $out"; }
   [[ -f "$fx/dst/NOTES.md" && "$(tail -1 "$fx/dst/README.md")" == edited ]] && tap_ok "and its uncommitted work is untouched" || tap_not_ok "and its uncommitted work is untouched" "dirty: work lost"
   rm "$fx/dst/NOTES.md"; g "$fx/dst" checkout -q -- README.md
+
+  [[ ! -e "$fx/dst/plugin" ]] && tap_ok "a source with no plugin exports none" || tap_not_ok "a source with no plugin exports none"
+  mkdir -p "$fx/src/plugin/hooks"; echo '{}' > "$fx/src/plugin/hooks/hooks.json"
+  for f in "${PLUGIN_SCRIPTS[@]:1}"; do echo "# $f" > "$fx/src/scripts/$f"; done
+  g "$fx/src" add -A; g "$fx/src" commit -qm "part plugin"
+  out=$(run "part plugin") && tap_not_ok "a plugin whose script is missing is refused" "it exported" \
+    || { grep -q "the plugin runs a script" <<<"$out" && tap_ok "a plugin whose script is missing is refused" || tap_not_ok "a plugin whose script is missing is refused" "$out"; }
+  echo "# ask" > "$fx/src/scripts/${PLUGIN_SCRIPTS[0]}"; g "$fx/src" add -A; g "$fx/src" commit -qm plugin
+  out=$(run "plugin")
+  tap_is "the plugin's scripts are bundled and committed" "$(git -C "$fx/dst" ls-files plugin/scripts | xargs -r -n1 basename | sort)" "$(printf '%s\n' "${PLUGIN_SCRIPTS[@]}" | sort)"
+  tap_run "a bundled script is the one in scripts/" cmp "$fx/dst/scripts/ask_gate.py" "$fx/dst/plugin/scripts/ask_gate.py"
 
   printf '#!/usr/bin/env bash\necho "  ok  fine.sh"; echo "  FAIL scripts/red.sh --self-test"; exit 1\n' > "$fx/src/scripts/selftest.sh"; g "$fx/src" commit -qam red
   head=$(git -C "$fx/dst" rev-parse HEAD)

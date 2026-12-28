@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dotclaude: rules that are code</title>
 <meta name="description" content="My Claude Code setup: small programs that hold an AI assistant to its rules, and can say no. The loop, its three gates, and the parts worth taking.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://iguigova.github.io/dotclaude/">
+<meta property="og:title" content="Instructions get forgotten. Code doesn't.">
+<meta property="og:description" content="My Claude Code setup: small programs that hold an AI assistant to its rules. Try one of them on the page.">
+<meta property="og:image" content="https://iguigova.github.io/dotclaude-card.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23137333'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="../brand.css">
 <script src="../brand.js"></script>
@@ -43,7 +49,25 @@
   .term .me { color: var(--ink); }
   .term .no { color: var(--link); padding-left: 2ch; }
   .term .why { color: var(--muted); padding-left: 4ch; }
+  .term .me { white-space: pre-wrap; }
   .term .ok { color: var(--good); }
+
+  /* The gate, run on what a visitor types. */
+  .try { margin: 22px 0 0; max-width: 68ch; }
+  .try label { display: block; font-size: 14px; margin: 0 0 4px; }
+  .try textarea { display: block; width: 100%; min-height: 64px; padding: 10px 12px; font: 14px/1.5 var(--mono);
+    color: var(--ink); background: var(--bg); border: 1px solid var(--muted); border-radius: 8px; resize: vertical; }
+  .try .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 0; }
+  .try button { font: 15px var(--sans); min-height: 44px; padding: 0 18px; color: var(--bg); background: var(--good);
+    border: 1px solid var(--good); border-radius: 8px; cursor: pointer; }
+  .try button:hover { text-decoration: underline; }
+  .try button[aria-disabled="true"] { background: var(--bg); color: var(--muted); border-color: var(--muted); cursor: progress; }
+  .try .caption { margin: 0; }
+  .try .term { margin-top: 12px; }
+  .try summary { min-height: 28px; cursor: pointer; }
+  .next { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; padding: 0; margin: 14px 0 0; max-width: none; }
+  .next li { margin: 0; }
+  .next a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; }
 
   /* The loop. */
   .loop { width: 100%; max-width: 660px; height: auto; display: block; }
@@ -140,16 +164,21 @@
   <div>
     <p class="eyebrow">My Claude Code setup</p>
     <h1>Instructions get forgotten.<br><span class="hot">Code doesn't.</span></h1>
-    <p class="lead">I write code with Claude Code, an AI that works in my terminal. It's good, but it forgets.
-      An hour into a task, the rules I gave it at the start are buried in the conversation.
-      So I turned the rules that matter most into small programs. A program doesn't forget, and it can stop a step before it happens.</p>
-    <div class="term" role="group" aria-label="The assistant tries to edit a script before reading my shell guide, and the edit is refused">
-      <p class="me">● Edit scripts/deploy.sh</p>
-      <p class="no">✗ refused by guideline_gate.py</p>
-      <p class="why">Read shell_coding_guidelines.md before editing deploy.sh. Then make this edit again.</p>
-      <p class="me">● Read shell_coding_guidelines.md</p>
-      <p class="me">● Edit scripts/deploy.sh <span class="ok">✓</span></p>
-    </div>
+    <p class="lead">I write code with Claude Code, an AI that works in my terminal. It's good, but an hour into a task
+      the rules I gave it are buried in the conversation. So I turned the ones that matter most into small programs,
+      which can stop a step before it happens.</p>
+    <form class="try" id="try">
+      <label for="reply">One of my rules is that a question for me goes in a dialog, where I have to pick an answer. Here's a reply the assistant might end on. You can change it and run the gate on it.</label>
+      <textarea id="reply" rows="2" spellcheck="false">Done. Shall I commit?</textarea>
+      <div class="row"><button type="submit" id="run">Run the gate</button>
+        <span class="caption">Runs my real <a href="https://github.com/iguigova/dotclaude/blob/main/scripts/ask_gate.py">ask_gate.py</a> in your browser. The first run fetches Python, which takes a few seconds.</span></div>
+      <div class="term" id="verdict" role="status">
+        <p class="me">● Done. Shall I commit?</p>
+        <p class="no">✗ sent back by ask_gate.py</p>
+        <p class="why">This reply holds a question in prose: "Shall I commit?".</p>
+      </div>
+    </form>
+    <ul class="next"><li><a href="map/">See how it fits together</a></li><li><a href="#plugin">Use two of the gates</a></li></ul>
   </div>
 </header>
 <main>
@@ -202,11 +231,14 @@
   <h2 id="h-hooks">Gates refuse. They don't remind.</h2>
   <div>
     <p class="gate-no">Gate 1 · hooks</p>
-    <p>A hook is a small program that runs around each of the assistant's steps. A reminder can be ignored. A refused step can't.</p>
+    <p>A hook is a small program that runs around each of the assistant's steps. The assistant can overlook a reminder, but when a hook refuses a step, the step doesn't run and the assistant is told why.</p>
     <ul class="rows">
       <li><h3>"Done. Shall I commit?"</h3>
         <div class="vs"><p class="plain">I skim, type "sure", and something I never read is committed.</p>
-          <p class="ours">A question in prose is sent back. It asks again in a dialog, and waits.</p></div></li>
+          <p class="ours">The reply is sent back. It asks again in a dialog, and waits.</p></div></li>
+      <li><h3>It edits a script without reading my shell guide</h3>
+        <div class="vs"><p class="plain">The mistakes the guide warns about are left for me to find in review.</p>
+          <p class="ours">The edit is refused until it has read the guide.</p></div></li>
       <li><h3>A command is blocked</h3>
         <div class="vs"><p class="plain">It finds another way around.</p>
           <p class="ours">Every other step is refused until I answer.</p></div></li>
@@ -313,23 +345,31 @@
 <section aria-labelledby="h-take" id="inside">
   <h2 id="h-take">Take what fits</h2>
   <div>
-    <p>It fits one person: me. It says no exactly where I tend to slip. But the patterns travel, it's MIT-licensed, and each piece needs little of the rest.</p>
+    <p>I built it for myself, so it refuses the things I tend to let slip. You're welcome to any of it, and it's MIT-licensed.</p>
+    <h3 id="plugin">Two of the gates, as a plugin</h3>
+    <p>The one you can run at the top of this page, and one that stops all other work when a command is blocked, until you answer.
+      They need <code>python3</code>, and they run beside your own hooks. In a Claude Code session:</p>
+    <pre tabindex="0" aria-label="The command that installs the plugin">/plugin install gates --marketplace iguigova/dotclaude</pre>
+    <p>And to remove it, with everything it stored:</p>
+    <pre tabindex="0" aria-label="The command that removes the plugin">/plugin uninstall gates</pre>
+    <h3>What's in the repo</h3>
     <div class="stats">
       <div class="stat"><b data-count="scripts">–</b><span>scripts, each with its own tests</span></div>
       <div class="stat"><b data-count="hooks">–</b><span>hooks around the assistant's steps</span></div>
       <div class="stat"><b data-count="skills">–</b><span>skills it picks up when a request fits</span></div>
       <div class="stat"><b data-count="guides">–</b><span>guides it reads before it edits code</span></div>
     </div>
-    <div class="split" role="img" aria-label="The scripts, split by whether they travel"><span data-part="travels"></span><span data-part="mine"></span></div>
-    <p class="split-key"><span><b data-count="travels">–</b> travel to any setup: gates, memory, self-checks</span>
-      <span><b data-count="mine">–</b> are plumbing for my job: GitHub reviews, Jira, Confluence, Slack</span></p>
-    <p>How the scripts fit together, drawn from the code each time this site is built: <a href="map/">the map</a>.</p>
+    <div class="split" role="img" aria-label="The scripts, split by whether they serve my job"><span data-part="travels"></span><span data-part="mine"></span></div>
+    <p class="split-key"><span><b data-count="travels">–</b> have nothing to do with my job: gates, memory, self-checks, backup</span>
+      <span><b data-count="mine">–</b> are plumbing for it: GitHub reviews, Jira, Confluence, Slack</span></p>
+    <p>What runs when I commit, end a session or go to bed: <a href="map/">the map</a>.</p>
+    <h3>Pieces to read or copy</h3>
     <ul class="take">
       <li><a href="https://github.com/iguigova/dotclaude/blob/main/credo.md">credo.md</a><br>Where it all comes from. Yours would say something else.</li>
-      <li><a href="https://github.com/iguigova/dotclaude/blob/main/scripts/ask_gate.py">ask_gate.py</a><br>If you've ever said "sure" to a question you didn't read.</li>
-      <li><a href="https://github.com/iguigova/dotclaude/blob/main/scripts/git_fact.sh">git_fact.sh</a><br>A fact is only worth keeping with a command that can prove it wrong.</li>
-      <li><a href="https://github.com/iguigova/dotclaude/blob/main/scripts/skill_trigger_test.py">skill_trigger_test.py</a><br>If you've ever edited a skill and it quietly stopped firing.</li>
-      <li><a href="https://github.com/iguigova/dotclaude/blob/main/skills/voice/SKILL.md">voice</a><br>If it has ever written something for you that you would never say.</li>
+      <li><a href="https://github.com/iguigova/dotclaude/blob/main/scripts/ask_gate.py">ask_gate.py</a><br>If you've ever said "sure" to a question you didn't read. Needs <code>hook_lib.py</code> and <code>tap.py</code> beside it.</li>
+      <li><a href="https://github.com/iguigova/dotclaude/blob/main/scripts/git_fact.sh">git_fact.sh</a><br>A fact is only worth keeping with a command that can prove it wrong. Works on its own.</li>
+      <li><a href="https://github.com/iguigova/dotclaude/blob/main/scripts/skill_trigger_test.py">skill_trigger_test.py</a><br>If you've ever edited a skill and it quietly stopped firing. Needs the rest of <code>scripts/</code>.</li>
+      <li><a href="https://github.com/iguigova/dotclaude/blob/main/skills/voice/SKILL.md">voice</a><br>If it has ever written something for you that you would never say. Needs the rest of the repo, and samples of your own.</li>
     </ul>
   </div>
 </section>
@@ -339,6 +379,7 @@
   <div>
     <ul class="gaps">
       <li>Nothing measures the outcome. The tests show each part works. Nothing shows the whole makes my work better.</li>
+      <li>The gates have gaps. The question gate sends a reply back once, then lets the turn end. The guide gate watches the editing tools, so a file written by a shell command gets past it.</li>
       <li>Two sessions in one folder can trip over each other's half-finished edits.</li>
       <li>The 04:30 check runs only while I'm logged in. A missed night runs at my next login.</li>
     </ul>
@@ -352,33 +393,87 @@
 </footer>
 </div>
 <script>
-// The counts on this page are read from the repo when the page opens, so they never go stale.
+// The counts on this page are read from this site's files and the repo's file list when the page opens, so they never go stale.
 (function () {
-  const REPO = 'iguigova/dotclaude';
-  // A script is plumbing for my job when it drives one of my job's services; every other script travels.
-  const MINE = /^(gh[-_]|jira|confluence|atlassian|slack|storage|review_request)/;
+  const TREE = 'https://api.github.com/repos/iguigova/dotclaude/git/trees/main?recursive=1';
   const section = document.getElementById('inside');
   const fail = () => section.classList.add('stats-off');
   const json = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
-  Promise.all([
-    json(`https://api.github.com/repos/${REPO}/git/trees/main?recursive=1`),
-    json(`https://raw.githubusercontent.com/${REPO}/main/settings.json`),
-  ]).then(([tree, settings]) => {
+  Promise.all([json(TREE), json('settings.json'), json('architecture/model.json')]).then(([tree, settings, model]) => {
     const paths = tree.tree.map((t) => t.path);
-    const scripts = paths.filter((p) => /^scripts\/[^/]+\.(sh|py)$/.test(p)).map((p) => p.slice(8));
-    const travels = scripts.filter((f) => !MINE.test(f));
+    const held = new Set(paths.map((p) => p.split('/').pop()));
+    const scripts = model.parts.flatMap((part) => part.scripts.filter((s) => held.has(s))
+      .map((s) => ({ job: Boolean(part.job) && !(part.travels || []).includes(s) })));
+    const mine = scripts.filter((s) => s.job).length;
     const counts = {
       scripts: scripts.length,
       hooks: Object.values(settings.hooks || {}).flat().reduce((n, m) => n + (m.hooks || []).length, 0),
       skills: paths.filter((p) => /^skills\/[^/]+\/SKILL\.md$/.test(p)).length,
       guides: paths.filter((p) => /^[^/]+_guidelines\.md$/.test(p)).length,
-      travels: travels.length,
-      mine: scripts.length - travels.length,
+      travels: scripts.length - mine,
+      mine,
     };
     section.querySelectorAll('[data-count]').forEach((el) => { el.textContent = counts[el.dataset.count]; });
     section.querySelectorAll('[data-part]').forEach((el) => { el.style.flexGrow = counts[el.dataset.part]; });
   }).catch(fail);
 })();
+</script>
+<script type="module">
+// The gate at the top: scripts/ask_gate.py itself, on Python in the browser, given the payload Claude Code gives its Stop hook.
+const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs';
+const FILES = ['ask_gate.py', 'hook_lib.py', 'tap.py'];
+const $ = (id) => document.getElementById(id);
+
+const source = async (name) => {
+  const response = await fetch(`scripts/${name}`);
+  if (!response.ok) throw new Error(`${name} answered ${response.status}`);
+  return response.text();
+};
+
+const load = async () => {
+  const [{ loadPyodide }, ...texts] = await Promise.all([import(PYODIDE), ...FILES.map(source)]);
+  const python = await loadPyodide();
+  FILES.forEach((name, i) => python.FS.writeFile(name, texts[i]));
+  python.runPython('import sys; sys.path.insert(0, ""); import ask_gate');
+  return python.globals.get('ask_gate').run;
+};
+
+const line = (kind, text) => Object.assign(document.createElement('p'), { className: kind, textContent: text });
+
+const told = (reason) => {
+  const details = document.createElement('details');
+  details.className = 'why';
+  details.append(Object.assign(document.createElement('summary'), { textContent: 'All the gate tells the assistant' }), reason);
+  return details;
+};
+
+const refused = (reason) => [
+  line('no', '✗ sent back by ask_gate.py'), line('why', reason.split(" The user's rule:")[0]), told(reason)];
+
+const draw = (reply, out) => {
+  $('verdict').replaceChildren(line('me', `● ${reply}`), ...(out ? refused(JSON.parse(out).reason) : [
+    line('ok', '✓ passed by ask_gate.py: it asks nothing in prose')]));
+};
+
+let gate;
+let busy = false;
+$('try').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (busy) return;
+  busy = true;
+  const reply = $('reply').value;
+  $('run').setAttribute('aria-disabled', 'true');
+  if (!gate) $('verdict').replaceChildren(line('why', 'Fetching Python…'));
+  try {
+    gate ??= await load();
+    draw(reply, gate('stop', JSON.stringify({ last_assistant_message: reply, stop_hook_active: false })));
+  } catch (error) {
+    $('verdict').replaceChildren(line('no', `Python didn't load here (${error.message}).`),
+      line('why', 'On "Done. Shall I commit?" the gate answers: This reply holds a question in prose: "Shall I commit?".'));
+  }
+  $('run').removeAttribute('aria-disabled');
+  busy = false;
+});
 </script>
 </body>
 </html>

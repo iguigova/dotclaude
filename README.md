@@ -1,11 +1,17 @@
 # dotclaude
 
-My Claude Code setup: every rule names a script, every script tests itself,
-and a fact is deleted when its own check contradicts it. It mirrors
-`~/.claude`.
+My Claude Code setup. Claude Code is an AI that writes code in my terminal,
+and an hour into a task the rules I gave it are buried in the conversation.
+So the rules that matter most are small programs here, which can refuse a
+step before it happens. Every script tests itself, and a remembered fact is
+deleted when its own check contradicts it.
 
-Live at [iguigova.github.io/dotclaude](https://iguigova.github.io/dotclaude/):
-the loop and a day with it next to a plain setup, in pictures.
+[Run one of the gates in your browser](https://iguigova.github.io/dotclaude/),
+or see [what happens when I commit, end a session or go to bed](https://iguigova.github.io/dotclaude/map/).
+
+## What's here
+
+This repo mirrors `~/.claude`.
 
 | Path | What it holds |
 |---|---|
@@ -16,10 +22,11 @@ the loop and a day with it next to a plain setup, in pictures.
 | `voices/` | How text for one kind of reader sounds, and the samples the `voice` skill is tested on. |
 | `scripts/` | The scripts the rules and skills call. Each offers `--self-test`. |
 | `settings.json`, `statusline.sh` | Hooks, permissions and the status line. |
-| `index.html` | The page above. |
+| `index.html` | The page with the gate you can run. |
 | `architecture/` | How the tooling is built, what runs when, and `architecture/model.json`, which places every script in one of nine parts. [The map](https://iguigova.github.io/dotclaude/map/) is drawn from it and the code each time the site is built: the parts, the flows and a page per script. |
 | `shell/`, `keybindings.json` | The shell functions `~/.bashrc` sources, and the key bindings. |
 | `skill_triggers.json` | The prompts that say when each skill should fire. |
+| `plugin/`, `.claude-plugin/` | [Two of the gates](plugin/README.md) as a Claude Code plugin, and the marketplace file that lists it. The export adds the scripts it runs. |
 | `pages/` | One part drawn at a time, such as [`gh_pr_structure.py` in C4](https://iguigova.github.io/dotclaude/pages/gh_pr_structure.c4.html). Its line numbers and quotes come from the code. |
 
 The look of my pages and documents is one file, the way the credo is:
@@ -77,9 +84,20 @@ times, and passes only when the reviewer agrees with me on every sample.
 
 ## Use it
 
-Read it, take what fits. To try the whole setup, clone it to `~/.claude` on a
-machine without one, and source `shell/memcap.sh` from `~/.bashrc`; the
-scripts resolve paths from `$HOME`.
+Two of the gates install as a plugin, beside your own hooks. They need
+`python3`. In a Claude Code session:
+
+```
+/plugin install gates --marketplace iguigova/dotclaude
+```
+
+[`plugin/README.md`](plugin/README.md) says what each one does, how to remove
+them and what they miss.
+
+The rest is there to read and borrow from. The whole setup is mine, credo and
+settings included, so it belongs in `~/.claude` only on a machine without
+one: clone it there and source `shell/memcap.sh` from `~/.bashrc`. The scripts
+resolve paths from `$HOME`, and this runs every test:
 
 ```bash
 ~/.claude/scripts/selftest.sh
@@ -96,6 +114,9 @@ states what each copy holds and the order to restore in.
 
 - Nothing measures the outcome. The tests show each part works; nothing
   shows the whole makes the work better.
+- The gates have gaps. The question gate sends a reply back once, then lets
+  the turn end. The guide gate watches the editing tools, so a file written
+  by a shell command gets past it.
 - Two sessions in one folder can trip over each other's half-finished edits.
 - The nightly memory check runs only while I'm logged in. A missed night
   runs at the next login.

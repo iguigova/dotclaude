@@ -1,0 +1,8 @@
+{
+  "name": "gates",
+  "description": "Two hooks: a question in prose is asked again in the question dialog, and a blocked command stops the work until you answer.",
+  "author": { "name": "Ilka Guigova" },
+  "homepage": "https://iguigova.github.io/dotclaude/",
+  "repository": "https://github.com/iguigova/dotclaude",
+  "license": "MIT"
+}

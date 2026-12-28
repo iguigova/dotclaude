@@ -36,9 +36,10 @@ places each script and states each part, and `scripts/script_map.py
 | machine health | What this machine is doing now: its heat, its fans, its memory and the processes that keep it busy. | Each reads the kernel's own figures, from /proc and /sys, and changes nothing. | nothing |
 <!-- parts:end -->
 
-[The map](https://iguigova.github.io/dotclaude/map/) draws the parts, the
-calls between them and each flow from the code each time the site is built,
-with a page per part and per script; `scripts/script_map.py --out <dir>`
+[The map](https://iguigova.github.io/dotclaude/map/) tells each flow as a
+story, for someone who has never seen the tooling, then draws the parts and
+the calls between them from the code each time the site is built, with a page
+per part and per script; `scripts/script_map.py --out <dir>`
 builds it locally.
 
 ## Keeping it healthy

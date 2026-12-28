@@ -11,16 +11,20 @@ write() puts index.html, one <part>.html per part and scripts/<name>.html per
 script in the folder out, and returns how many pages it wrote. The facts are
 the dict script_map.py builds: parts and flows from the model, and for each
 script its path, part, line count, header and functions, the edges and the
-triggers. A page loads brand.css, brand.js and analytics.js from the site
-root, two folders above index.html, as every page the site serves does. Each
-diagram is Mermaid at a pinned version, drawn in the page's theme and drawn
-again when the theme changes, and a table beside it carries the same facts,
+triggers. The system page opens for someone who has never seen the tooling:
+each flow under its title and story, as boxes nested by what starts what,
+then the parts, then the wiring and the health tables as reference. A page
+loads brand.css, brand.js and analytics.js from the site root, two folders
+above index.html, as every page the site serves does. A flow's boxes are HTML. Every other diagram is Mermaid at a pinned version,
+drawn in the page's theme and drawn again when the theme changes, each box
+that has a page linked to it, and a table beside it carries the same facts,
 so a reader with no script, or no sight of the diagram, misses nothing. A
 part's diagram draws each family of two or more scripts, the name up to its
 first _ or ., as one box, so a large part fits its page; its table keeps a
 row per script.
 """
 import html
+import json
 import re
 import sys
 from collections import Counter, defaultdict
@@ -33,6 +37,9 @@ TOP = 10
 ICON = ('<link rel="icon" href="data:image/svg+xml,'
         + "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23137333'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" + '">')
 REPO = 'https://github.com/iguigova/dotclaude/blob/main/'
+SITE = 'https://iguigova.github.io/'
+TITLE = 'How my Claude Code setup fits together'
+STARTERS = {'timer': 'a timer', 'rules': 'a rule in CLAUDE.md', 'ci': 'the CI workflow', 'statusline': 'the status line'}
 
 STYLE = """
   .lead { font-size: 17px; max-width: 64ch; }
@@ -44,7 +51,22 @@ STYLE = """
   table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 6px 0 14px; }
   th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--hair); }
   th { font-weight: 600; }
-  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .dia a:hover rect, .dia a:focus-visible rect { stroke: var(--link) !important; stroke-width: 2.5px !important; }
+  .flow { margin: 0 0 30px; }
+  .flow p { font-size: 16px; }
+  .flow ul { list-style: none; margin: 0; padding: 0 0 0 18px; max-width: none; }
+  .flow > ul { padding: 0; }
+  .flow li { margin: 0; position: relative; }
+  .flow li li { padding: 8px 0 0 16px; border-left: 2px solid var(--hair); }
+  .flow li li:last-child { border-left-color: transparent; }
+  .flow li li::before { content: ""; position: absolute; left: -2px; top: 0; width: 16px; height: 30px;
+    border: solid var(--hair); border-width: 0 0 2px 2px; border-bottom-left-radius: 8px; }
+  .step { display: block; border: 1px solid var(--hair); border-radius: 8px; padding: 9px 12px; background: var(--bg);
+    color: var(--ink); font-size: 14px; line-height: 1.4; max-width: 62ch; overflow-wrap: anywhere; }
+  .step b { font: 600 13px var(--mono); }
+  a.step b { color: var(--link); }
+  a.step:hover, a.step:focus-visible { border-color: var(--link); text-decoration: none; }
+  .step.start { border-style: dashed; display: inline-block; color: var(--muted); }
 """
 
 DRAW = """
@@ -56,6 +78,18 @@ async function draw() {
   for (const [i, box] of document.querySelectorAll('.dia[data-src]').entries()) {
     const { svg } = await mermaid.render('d' + i, box.dataset.src);
     box.innerHTML = svg;
+    link(box);
+  }
+}
+function link(box) {
+  const pages = JSON.parse(box.dataset.links);
+  for (const shape of box.querySelectorAll('g.node')) {
+    const [, id] = shape.id.match(/flowchart-(.+)-\\d+$/) || [];
+    if (!pages[id]) continue;
+    const a = document.createElementNS('http://www.w3.org/2000/svg', 'a');
+    a.setAttribute('href', pages[id]);
+    shape.replaceWith(a);
+    a.append(shape);
   }
 }
 draw();
@@ -94,8 +128,16 @@ def script_link(name: str, depth: int) -> str:
 
 # ── The page ────────────────────────────────────────────────────────
 
-def page(title: str, lead: str, sections: list[tuple[str, str]], depth: int) -> str:
-    """A whole page: depth is how far its folder sits below the map's own."""
+def card(title: str, about: str) -> str:
+    """What a link to the map's front page shows where it is shared."""
+    said = {'og:type': 'website', 'og:url': SITE + 'dotclaude/map/', 'og:title': title, 'og:description': about,
+            'og:image': SITE + 'dotclaude-card.png'}
+    tags = [f'<meta property="{k}" content="{esc(v)}">' for k, v in said.items()]
+    return '\n'.join(tags + ['<meta name="twitter:card" content="summary_large_image">'])
+
+
+def page(title: str, lead: str, sections: list[tuple[str, str]], depth: int, about: str, head: str = '') -> str:
+    """A whole page: depth is how far its folder sits below the map's own, about what a search result says of it."""
     up = '../' * (depth + 2)
     body = '\n'.join(f'<section aria-labelledby="h{i}">\n  <h2 id="h{i}">{esc(h)}</h2>\n  <div>\n{content}\n  </div>\n</section>'
                      for i, (h, content) in enumerate(sections))
@@ -105,6 +147,8 @@ def page(title: str, lead: str, sections: list[tuple[str, str]], depth: int) -> 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
+<meta name="description" content="{esc(about)}">
+{head}
 {ICON}
 <link rel="stylesheet" href="{up}brand.css">
 <script src="{up}brand.js"></script>
@@ -130,8 +174,10 @@ def page(title: str, lead: str, sections: list[tuple[str, str]], depth: int) -> 
 """
 
 
-def figure(src: str, caption: str) -> str:
-    return (f'<figure><div class="dia" role="img" aria-label="{esc(caption)}" data-src="{esc(src)}"></div>'
+def figure(src: str, caption: str, links: dict[str, str]) -> str:
+    """A diagram, with the page each of its nodes opens."""
+    return (f'<figure><div class="dia" role="group" aria-label="{esc(caption)}" data-src="{esc(src)}" '
+            f'data-links="{esc(json.dumps(links))}"></div>'
             f'<figcaption>{esc(caption)}</figcaption></figure>')
 
 
@@ -139,6 +185,16 @@ def table(head: list[str], rows: list[list[str]]) -> str:
     th = ''.join(f'<th scope="col">{h}</th>' for h in head)
     tr = ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in row) + '</tr>\n' for row in rows)
     return f'<div class="scroll"><table><thead><tr>{th}</tr></thead><tbody>\n{tr}</tbody></table></div>'
+
+
+def part_links(names: dict[str, str]) -> dict[str, str]:
+    """The page each node of a part opens, names being each node's name and its part's."""
+    return {node(n): f'{slug(part)}.html' for n, part in names.items()}
+
+
+def script_links(names, folder: str) -> dict[str, str]:
+    """The page each script's node opens, folder being where the page stands from the scripts' pages."""
+    return {node(n): f'{folder}{n}.html' for n in names}
 
 
 # ── What the facts say ──────────────────────────────────────────────
@@ -211,10 +267,35 @@ def parts_table(facts: dict) -> str:
     return table(['Part', 'What it is for', 'Scripts', 'Calls into'], rows)
 
 
-def flow_section(flow: dict) -> str:
-    src = 'flowchart LR\n' + '\n'.join(f'  {node(a)}[{label(a)}] --> {node(b)}[{label(b)}]' for a, b in flow['steps'])
-    steps = ''.join(f'<li><code>{esc(a)}</code> → <code>{esc(b)}</code></li>' for a, b in flow['steps'])
-    return f'<h3>{esc(flow["name"])}</h3>\n{figure(src, "The " + flow["name"] + " flow, step by step")}<ol>{steps}</ol>'
+def starter(name: str) -> str:
+    """What starts a script from outside the scripts, in words."""
+    kind, _, which = name.partition(':')
+    if kind == 'hook':
+        return f'the {which} hook'
+    return f'the /{which} skill' if kind == 'skill' else STARTERS[kind]
+
+
+def step(facts: dict, name: str) -> str:
+    """One box of a flow: a script with its job, opening its page, or what starts one."""
+    if name not in facts['scripts']:
+        return f'<span class="step start">{esc(starter(name))}</span>'
+    said = facts['scripts'][name]['summary']
+    return f'<a class="step" href="scripts/{esc(name)}.html"><b>{esc(name)}</b><br>{esc(said[:1].upper() + said[1:])}</a>'
+
+
+def branch(facts: dict, steps: list, name: str, drawn: set) -> str:
+    """A box and, nested in it, what it goes on to run; one drawn before is not opened again."""
+    after = [] if name in drawn else [b for a, b in steps if a == name]
+    drawn.add(name)
+    nested = ''.join(branch(facts, steps, b, drawn) for b in after)
+    return f'<li>{step(facts, name)}{"<ul>" + nested + "</ul>" if nested else ""}</li>'
+
+
+def flow_section(facts: dict, flow: dict) -> str:
+    steps, drawn = flow['steps'], set()
+    roots = dict.fromkeys(a for a, _ in steps if a not in {b for _, b in steps})
+    boxes_ = ''.join(branch(facts, steps, r, drawn) for r in roots)
+    return f'<div class="flow"><h3>{esc(flow["title"])}</h3>\n<p>{esc(flow["story"])}</p>\n<ul>{boxes_}</ul></div>'
 
 
 def health(facts: dict) -> str:
@@ -232,15 +313,20 @@ def health(facts: dict) -> str:
 
 
 def system_page(facts: dict) -> str:
-    lead = (f'{len(facts["scripts"])} scripts in {len(facts["parts"])} parts, joined by {len(facts["edges"])} calls '
-            'read from the code each time this page is built.')
+    count = len(facts['scripts'])
+    lead = (f'What happens when I commit, end a session or go to bed, and which of my {count} scripts does each step. '
+            'Open any box to read about that script. The boxes are checked against the code, and the rest is drawn from it, '
+            'each time this page is built.')
+    about = (f'What happens around an AI coding assistant when I commit, end a session or go to bed: {count} small scripts, '
+             'drawn from their own code.')
+    wiring = 'The parts, what starts them, and how many calls run between them'
     sections = [
-        ('The parts', figure(system_diagram(facts), 'The parts, what starts them, and how many calls run between them')
-         + parts_table(facts)),
-        ('Flows', '\n'.join(flow_section(f) for f in facts['flows'])),
-        ('Health', health(facts)),
+        ('What happens', '\n'.join(flow_section(facts, f) for f in facts['flows'])),
+        ('The parts', f'<p>The scripts sit in {len(facts["parts"])} parts, each with one purpose.</p>' + parts_table(facts)),
+        ('Reference', '<p>This is for whoever changes the setup. An arrow is a call, or something that starts a script, '
+         'and its number says how many.</p>' + figure(system_diagram(facts), wiring, part_links({p['name']: p['name'] for p in facts['parts']})) + health(facts)),
     ]
-    return page('The scripts as one system', lead, sections, 0)
+    return page(TITLE, lead, sections, 0, about, card(TITLE, about))
 
 
 # ── A part's page ───────────────────────────────────────────────────
@@ -297,14 +383,16 @@ def script_row(facts: dict, name: str) -> list[str]:
 
 
 def part_page(facts: dict, part: dict) -> str:
+    others = {'part ' + p['name']: p['name'] for p in facts['parts'] if p != part}
     sections = [
         ('What it shares', f'<p>{esc(part["shares"])}</p>'),
         ('State it keeps', f'<ul>{"".join(f"<li><code>{esc(s)}</code></li>" for s in part["state"])}</ul>'
          if part['state'] else '<p>None of its own.</p>'),
-        ('Its scripts', figure(part_diagram(facts, part), f'The {part["name"]} scripts by family, and the parts they call')
+        ('Its scripts', figure(part_diagram(facts, part), f'The {part["name"]} scripts by family, and the parts they call',
+                               {**script_links(part['scripts'], 'scripts/'), **part_links(others)})
          + table(['Script', 'Its job', 'Started by', 'Calls', 'Lines'], [script_row(facts, n) for n in part['scripts']])),
     ]
-    return page(part['name'], esc(part['purpose']), sections, 0)
+    return page(part['name'], esc(part['purpose']), sections, 0, part['purpose'])
 
 
 # ── A script's page ─────────────────────────────────────────────────
@@ -335,12 +423,13 @@ def script_page(facts: dict, name: str) -> str:
     part = f'<a href="../{slug(s["part"])}.html">{esc(s["part"])}</a>'
     lead = f'{esc(s["summary"])} Part of {part}; <a href="{REPO}{esc(s["path"])}">{esc(s["path"])}</a>, {s["lines"]} lines.'
     sections = [
-        ('Neighbours', figure(neighbours_diagram(facts, name), f'What starts {name}, what calls it and what it calls')
+        ('Neighbours', figure(neighbours_diagram(facts, name), f'What starts {name}, what calls it and what it calls',
+                              script_links(set(facts['scripts']) - {name}, ''))
          + neighbours_table(facts, name)),
         ('Contract', f'<pre>{esc(s["header"])}</pre>'),
         ('Code', functions_table(s)),
     ]
-    return page(name, lead, sections, 1)
+    return page(name, lead, sections, 1, s['summary'])
 
 
 # ── Writing ─────────────────────────────────────────────────────────
@@ -364,7 +453,8 @@ def self_test_facts() -> dict:
     return {
         'parts': [{'name': 'Part A', 'purpose': 'for a', 'shares': 'lib', 'state': ['~/s'], 'scripts': ['a.sh', 'b.py']},
                   {'name': 'b', 'purpose': 'for b', 'shares': 'none', 'state': [], 'scripts': ['c.sh', 'd.sh']}],
-        'flows': [{'name': 'go', 'steps': [['hook:Stop', 'a.sh'], ['a.sh', 'c.sh']]}],
+        'flows': [{'name': 'go', 'title': 'When I <go>', 'story': 'It & I go.',
+                   'steps': [['hook:Stop', 'a.sh'], ['a.sh', 'c.sh'], ['a.sh', 'b.py'], ['skill:x', 'a.sh']]}],
         'scripts': {'a.sh': script('Part A', 30, [('main', 3, ['helper']), ('helper', 9, [])]),
                     'b.py': script('Part A', 40), 'c.sh': script('b', 20), 'd.sh': script('b', 5)},
         'edges': [('a.sh', 'b.py', 'runs'), ('a.sh', 'c.sh', 'runs'), ('c.sh', 'a.sh', 'sources'),
@@ -393,17 +483,46 @@ def self_test_reading(t: Tap) -> None:
 def self_test_system(t: Tap) -> None:
     facts = self_test_facts()
     system = system_page(facts)
-    t.check('4 scripts in 2 parts, joined by 4 calls' in system, 'the system page counts what it drew')
+    t.check('which of my 4 scripts does' in system and 'sit in 2 parts' in system, 'the system page counts what it drew')
     t.check(esc('n_Part_A -- 2 --> n_b') in system and esc('n_t_skill -- 2 --> n_Part_A') in system
             and esc('n_t_hook([') in system, 'the system diagram joins the parts and the triggers by their counts')
     t.check('<td><a href="part-a.html">Part A</a></td><td>for a</td><td>2</td><td>b (2)</td>' in system,
             'the parts table links each part, with its scripts and the calls it makes')
-    t.check('<li><code>hook:Stop</code> → <code>a.sh</code></li>' in system, 'each flow lists its steps')
     t.check('<tr><td><a href="scripts/d.sh.html"><code>d.sh</code></a></td><td>b</td></tr>' in system,
             'the health section names a script nothing calls, and links its page')
     t.check('href="../../brand.css"' in system and '<a href="../">dotclaude</a>' in system,
             'the system page reaches the site root and the showcase from its folder')
     t.check(MERMAID in system and system.count('<section') == 3, 'a page loads the pinned Mermaid and holds its sections')
+
+
+def self_test_newcomer(t: Tap) -> None:
+    system = system_page(self_test_facts())
+    order = [system.index(f'>{h}</h2>') for h in ('What happens', 'The parts', 'Reference')]
+    t.check(order == sorted(order) and system.index('class="flow"') < system.index('class="dia"'),
+            'the system page opens with the flows, and the wiring comes last')
+    t.check('<meta name="description" content="What happens around' in system and '<meta property="og:image"' in system
+            and f'<meta property="og:title" content="{TITLE}">' in system, 'the system page says what a shared link shows')
+    t.check(esc('"n_Part_A": "part-a.html"') in system, 'a box of the wiring opens its part')
+
+
+def self_test_flow(t: Tap) -> None:
+    facts = self_test_facts()
+    system = system_page(facts)
+    flow = system[system.index('<div class="flow">'):system.index('</div>', system.index('<div class="flow">'))]
+    a, b, c = (step(facts, n) for n in ('a.sh', 'b.py', 'c.sh'))
+    t.check(flow == '<div class="flow"><h3>When I &lt;go&gt;</h3>\n<p>It &amp; I go.</p>\n<ul>'
+            f'<li><span class="step start">the Stop hook</span><ul><li>{a}<ul><li>{c}</li><li>{b}</li></ul></li></ul></li>'
+            f'<li><span class="step start">the /x skill</span><ul><li>{a}</li></ul></li></ul>',
+            'a flow nests what each step runs, and opens a step drawn before only once', flow)
+    t.check(a == '<a class="step" href="scripts/a.sh.html"><b>a.sh</b><br>Does &quot;it&quot;.</a>', 'a step says its job and opens its page', a)
+    t.check([starter(n) for n in ('timer', 'rules', 'ci', 'statusline')] == list(STARTERS.values()), 'what starts a flow is said in words')
+
+
+def self_test_part_links(t: Tap) -> None:
+    facts = self_test_facts()
+    part = part_page(facts, facts['parts'][0])
+    t.check(esc('"n_a_sh": "scripts/a.sh.html"') in part and esc('"n_part_b": "b.html"') in part and 'og:' not in part
+            and '<meta name="description" content="for a">' in part, 'a part links its boxes and describes itself')
 
 
 def self_test_part(t: Tap) -> None:
@@ -438,6 +557,9 @@ def self_test_script(t: Tap) -> None:
             and '<tr><td>started by</td><td>hook:Stop</td><td>—</td></tr>' in script, 'a script page lists who starts, calls and is called')
     t.check(esc('n_a_sh -- runs --> n_b_py["b.py"]') in script and esc('n_t_skill_x(["skill:x"]) --> n_a_sh') in script,
             'a script page draws its neighbours')
+    t.check(esc('"n_b_py": "b.py.html"') in script and '"n_a_sh"' not in html.unescape(script).split('data-links')[1]
+            and '<meta name="description" content="does &quot;it&quot;.">' in script,
+            'a script page links its neighbours, not itself, and describes itself')
     t.check('<td><code>main</code></td><td>3</td><td><code>helper</code></td>' in script
             and 'No functions' in script_page(facts, 'd.sh'), 'a script page lists its functions, or says it has none')
     t.check('href="../../../brand.css"' in script and '<a href="../index.html">The map</a>' in script,
@@ -457,6 +579,9 @@ def self_test() -> int:
     t = Tap()
     self_test_reading(t)
     self_test_system(t)
+    self_test_newcomer(t)
+    self_test_flow(t)
+    self_test_part_links(t)
     self_test_part(t)
     self_test_script(t)
     self_test_write(t)

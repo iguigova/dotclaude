@@ -55,6 +55,7 @@
     },
     {
       "name": "service adapters", "by_name": true,
+      "job": true,
       "purpose": "One script per action on an outside system: Jira, Confluence, GitHub, Slack and the browser logins.",
       "shares": "atlassian_lib.sh reads the site and token for every Jira and Confluence script, and atlassian_get is the one read, which stops on any status but 2xx; gh_pr_ref.py is the one parser of a PR reference; slack_lib.py is the one Slack client, and retries only a read.",
       "state": ["/tmp/gh-pr-review-<uid>/<owner>-<repo>-<number>/"],
@@ -74,6 +75,8 @@
     },
     {
       "name": "workflow engines", "by_name": true,
+      "job": true,
+      "travels": ["voice_context.py", "voice_test.py"],
       "purpose": "The steps a skill would otherwise do by hand: they compose the adapters and decide what to post, and the skill keeps the judgement.",
       "shares": "Each writes to people only through an adapter, after draft_gate.py has seen the writing skill loaded.",
       "state": [],
@@ -114,6 +117,8 @@
   "flows": [
     {
       "name": "commit",
+      "title": "When I commit",
+      "story": "A change is tested before it's saved. Every script runs its own tests, then the gate plants bugs in the lines that changed. If the tests miss one, nothing is committed.",
       "steps": [
         ["rules", "tooling_commit.sh"],
         ["tooling_commit.sh", "claim_gate.py"],
@@ -125,6 +130,8 @@
     },
     {
       "name": "session start",
+      "title": "When a session starts",
+      "story": "Claude is told which project it's in, what ran while I was away and which notes are still waiting for me.",
       "steps": [
         ["hook:SessionStart", "session_start_project.sh"],
         ["session_start_project.sh", "project_file.sh"],
@@ -135,6 +142,8 @@
     },
     {
       "name": "session end",
+      "title": "When a session ends",
+      "story": "Leftover notes are put where they belong, merged branches are cleaned up, and the public copy of this setup is checked and published.",
       "steps": [
         ["hook:SessionEnd", "session_end_notes.sh"],
         ["session_end_notes.sh", "session_end_notes_run.sh"],
@@ -150,6 +159,8 @@
     },
     {
       "name": "nightly check",
+      "title": "Overnight",
+      "story": "Each fact Claude remembers carries a command that can prove it wrong. The commands run every night, and when one shows its fact is wrong, the fact is deleted.",
       "steps": [
         ["timer", "memory_check.sh"],
         ["memory_check.sh", "memory_fact.sh"],
@@ -159,6 +170,8 @@
     },
     {
       "name": "backup",
+      "title": "Once a day",
+      "story": "The laptop is backed up: the setup and its keys to private repos, and documents and pictures to another computer.",
       "steps": [
         ["timer", "machine_backup.py"],
         ["skill:backup", "machine_backup.py"],
@@ -169,6 +182,8 @@
     },
     {
       "name": "PR review",
+      "title": "When I review a pull request",
+      "story": "The change is fetched and laid out before Claude reads it. Once the review is posted, the ticket moves with it.",
       "steps": [
         ["skill:review:pr", "gh_pr_start.sh"],
         ["gh_pr_start.sh", "gh_pr_fetch.sh"],
@@ -182,6 +197,8 @@
     },
     {
       "name": "ticket",
+      "title": "When I work on a ticket",
+      "story": "Progress is posted on the ticket, its status moves with the work, and its pull requests are found from the ticket.",
       "steps": [
         ["skill:ticket", "jira_progress.sh"],
         ["jira_progress.sh", "draft_gate.py"],

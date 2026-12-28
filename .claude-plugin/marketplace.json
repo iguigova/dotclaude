@@ -1,0 +1,12 @@
+{
+  "name": "dotclaude",
+  "description": "Two gates from Ilka Guigova's Claude Code setup.",
+  "owner": { "name": "Ilka Guigova" },
+  "plugins": [
+    {
+      "name": "gates",
+      "source": "./plugin",
+      "description": "Two hooks: a question in prose is asked again in the question dialog, and a blocked command stops the work until you answer."
+    }
+  ]
+}

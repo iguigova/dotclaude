@@ -1,0 +1,65 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ask_gate.py\" stop"
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BLOCK_GATE_DIR=\"${CLAUDE_PLUGIN_DATA}/blocked\" python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/block_gate.py\" denied"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BLOCK_GATE_DIR=\"${CLAUDE_PLUGIN_DATA}/blocked\" python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/block_gate.py\" gate"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BLOCK_GATE_DIR=\"${CLAUDE_PLUGIN_DATA}/blocked\" python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/block_gate.py\" clear"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BLOCK_GATE_DIR=\"${CLAUDE_PLUGIN_DATA}/blocked\" python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/block_gate.py\" clear"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BLOCK_GATE_DIR=\"${CLAUDE_PLUGIN_DATA}/blocked\" python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/block_gate.py\" clear"
+          }
+        ]
+      }
+    ]
+  }
+}

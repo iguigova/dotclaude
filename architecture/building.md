@@ -56,6 +56,7 @@ to a default.
 | voice | How text for one kind of reader sounds: `voices/<name>.md`, with the user's samples in `voices/samples.json` | Both; a name lives in one layer |
 | rule | A `CLAUDE.md` line, loaded every turn | Both, by Claude Code's own layering |
 | setting | Permissions, plugins and hooks in `settings.json`, and in `<project>/.claude/settings.json`, versioned with the project. The approvals Claude Code's prompts save go to `<project>/.claude/settings.local.json`, which it keeps out of git itself | Both; a project's settings are not inherited from parent directories |
+| plugin | The gates anyone can install: `plugin/` holds the manifest, the hooks and the README, and `scripts/dotclaude_export.sh` bundles the scripts the hooks run, which it lists | Global |
 | record | Session history, notes and memory facts | Project only |
 
 ### Value and secret
@@ -189,14 +190,16 @@ A name is chosen by these conventions:
 A part is a set of global scripts that serve one purpose and share one
 thing, such as a library or a way of running. `architecture/model.json`
 states each part: its name, its purpose, what its scripts share, the state
-it keeps (an empty list when it keeps none) and its scripts, and
+it keeps (an empty list when it keeps none) and its scripts,
 `by_name` when a project may override its scripts, as
-[Composition](#composition) states. Each global script sits in exactly one
+[Composition](#composition) states, and `job` when its scripts serve the
+services of the user's job, all but those in its `travels`. Each global script sits in exactly one
 part.
 
 The model also holds what code cannot say: a trigger that starts a script
 from outside the tree, such as the nightly timer; the steps of each
-flow in [`architecture/flows.md`](flows.md); and each edge the code reader gets wrong, dropped with its
+flow in [`architecture/flows.md`](flows.md), under the title and the story
+the map tells a newcomer it in; and each edge the code reader gets wrong, dropped with its
 reason. Every other call between scripts, and every trigger from a hook, a
 skill, `CLAUDE.md` or the CI workflow, is read from the code.
 

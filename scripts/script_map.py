@@ -36,6 +36,11 @@ no tracked script has, such as a project's own verb, is no edge.
   - a tracked script in no part, or in two;
   - a script the model names that the tree does not track; --copy, for the
     exported copy, which leaves some scripts out, passes over these;
+  - a flow that does not say its title or its story, the words the map tells
+    a newcomer it in;
+  - a part whose `travels` names a script it does not hold. A part marked
+    `job` serves the services of the user's job, all but its `travels`, and
+    index.html counts its scripts by that;
   - a flow step that is neither an edge nor a trigger;
   - an exception that drops an edge the reader no longer finds;
   - a call by path into a part the model marks by_name, from outside that
@@ -337,10 +342,20 @@ def place_problems(names: set[str], model: dict, copy: bool) -> list[str]:
 
 
 PART_FIELDS = ('purpose', 'shares', 'state')
+FLOW_FIELDS = ('title', 'story')
+
+
+def unsaid(kind: str, items: list[dict], fields: tuple[str, ...]) -> list[str]:
+    return [f'{kind} {i["name"]}: says no {f}' for i in items for f in fields if f not in i]
 
 
 def part_problems(model: dict) -> list[str]:
-    return [f'part {p["name"]}: says no {f}' for p in model['parts'] for f in PART_FIELDS if f not in p]
+    return unsaid('part', model['parts'], PART_FIELDS)
+
+
+def travel_problems(model: dict) -> list[str]:
+    return [f'part {p["name"]}: {n} travels, and is not in the part'
+            for p in model['parts'] for n in p.get('travels', []) if n not in p['scripts']]
 
 
 def flow_problems(calls: set[tuple[str, str]], model: dict) -> list[str]:
@@ -401,6 +416,7 @@ def problems(tree: Path, model: dict, copy: bool) -> list[str]:
     calls = found | triggers(tree, names, model)
     told = part_problems(model)
     return (name_problems(scripts) + told + place_problems(names, model, copy)
+            + unsaid('flow', model.get('flows', []), FLOW_FIELDS) + travel_problems(model)
             + flow_problems(calls, model) + stale_problems(found, model)
             + call_problems(path_calls(tree, scripts), model)
             + ([] if told else summary_problems(tree, model)))
@@ -509,7 +525,7 @@ def self_test_model(change=None) -> dict:
         ],
         'triggers': [{'by': 'timer', 'runs': 'd.sh', 'why': 'w'}],
         'exceptions': {'drop': [{'from': 'b.sh', 'to': 'c.py', 'why': 'w'}]},
-        'flows': [{'name': 'f', 'steps': [['hook:Stop', 'b.sh'], ['b.sh', 'a_lib.sh'], ['skill:s', 'c.py'],
+        'flows': [{'name': 'f', 'title': 't', 'story': 's', 'steps': [['hook:Stop', 'b.sh'], ['b.sh', 'a_lib.sh'], ['skill:s', 'c.py'],
                                           ['statusline', 'statusline.sh'], ['rules', 'e.py'], ['ci', 'f.py'],
                                           ['timer', 'd.sh']]}],
     }
@@ -608,6 +624,9 @@ def self_test_breaks() -> list:
          'a triggered script the tree lacks fails'),
         (lambda f, m: m['flows'][0]['steps'].append(['d.sh', 'b.sh']), 'flow f: d.sh → b.sh is no edge',
          'a flow step the code lacks fails'),
+        (lambda f, m: m['flows'][0].pop('story'), 'flow f: says no story', 'a flow with no story fails'),
+        (lambda f, m: m['parts'][0].update(travels=['b.sh', 'k.py']), 'part one: k.py travels, and is not in the part',
+         'a script said to travel from a part that does not hold it fails'),
         (lambda f, m: m['exceptions']['drop'].append({'from': 'd.sh', 'to': 'b.sh'}),
          'd.sh → b.sh: the exception drops an edge the reader no longer finds', 'a stale exception fails'),
         (lambda f, m: m['parts'][0].update(purpose='q'), "ARCHITECTURE.md: its parts table is not architecture/model.json's",

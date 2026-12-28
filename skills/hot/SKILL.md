@@ -13,12 +13,15 @@ argument-hint: "[seconds to watch]   (default: 10)"
 1. Run `machine_heat.py`, with `--seconds <n>` when the user gave a length.
 2. Give three lines, always: **heat**, **CPU** and **memory**, each with its
    reading and the process that accounts for most of it.
+   When **unnamed** is more than the busiest process uses, say how much
+   CPU has no name yet, and run it a few times with `--seconds 2`: fewer
+   processes end within a short watch.
 3. Then the cause of each finding: the process, how long it has run and what
    started it.
 
 Nothing found is an answer too: say the readings are normal. If
 the user still feels heat or hears the fans, watch again for 60 seconds, since
-a short burst ends before it can be named.
+a burst can fall outside a short watch.
 
 ## Explain a busy process
 

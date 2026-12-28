@@ -85,7 +85,10 @@ line marked equivalent is not run, and every verdict counts those apart.
 
 A test command is given per language, `--test <language>=<command>`, the
 command split as the shell splits it; a repository passes the commands its CI
-runs. When the unmutated tests fail, the gate fails and shows the end of their
+runs. It is one command: an unquoted shell operator, such as &&, | or >, is a
+usage error, since no shell reads it. Several go through a shell, as in
+`--test "js=sh -c 'a && b'"`, except for python and rust, whose runners read
+the command's own arguments. When the unmutated tests fail, the gate fails and shows the end of their
 output. A tool that is not installed fails the gate, naming the command that
 installs it. The gate runs on /usr/bin/python3, never a repo's own Python,
 since it runs inside repos whose pyenv pins an older one. Mutation never edits the checkout: the mutator works on a copy, and each
@@ -116,8 +119,10 @@ Exit:
 
 import contextlib
 import dataclasses
+import itertools
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -212,12 +217,29 @@ class Options:
 TESTED = ("python", "ruby", "clojure", "haskell", "js", "dart", "rust")
 
 
+SHELL_TEXT = re.compile(r"""\\.|'[^']*'|"(?:\\.|[^"\\])*\"""", re.S)  # what a backslash or quotes keep from being an operator
+SHELL_OPERATOR = re.compile(r"&&|\|\||[;&|<>()\n]")
+READ_BY_RUNNER = ("python", "rust")
+
+
+def one_command(language: str, command: str) -> list[str]:
+    """The words of one command, or ValueError when a shell operator stands among them: no shell
+    reads the words, so each runner would hand the operator to the command as an argument."""
+    words = shlex.split(command)
+    if not (found := SHELL_OPERATOR.search(SHELL_TEXT.sub("_", command))):
+        return words
+    wrapped = shlex.quote(f"{language}=sh -c {shlex.quote(command)}")
+    fix = "run the other commands before the gate" if language in READ_BY_RUNNER else f"use --test {wrapped}"
+    operator = "a line break" if found[0] == "\n" else found[0]
+    raise ValueError(f"--test {language} takes one command, not {operator}: {fix}")
+
+
 def test_command(value: str) -> tuple[str, list[str]]:
     """A --test value, <language>=<command>, as the language and the command's words."""
     language, _, command = value.partition("=")
     if language not in TESTED or not command.strip():
         raise ValueError(f"--test takes <language>=<command> with a language in {', '.join(TESTED)}, not {value}")
-    return language, shlex.split(command)
+    return language, one_command(language, command.strip())
 
 
 def check_named(value: str) -> tuple[str, ...]:
@@ -367,6 +389,33 @@ def self_test_options(t: Tap) -> None:
         t.check(status == 2 and "unknown argument --nope; see --help" in out, "an unknown argument is a usage error naming it", out)
 
 
+def self_test_operators(t: Tap) -> None:
+    for command, operator in (("a && b", "&&"), ("a&&b", "&&"), ("a || b", "||"), ("a; b", ";"), ("a | b", "|"), ("a >log", ">"),
+                              ("a <in", "<"), ("(a)", "("), ("a\nb", "a line break"), ("'x y' && b", "&&"), ("a \\\\&& b", "&&")):
+        status, out = self_test_run(Path("."), "--test", f"js={command}")
+        t.check(status == 2 and f"--test js takes one command, not {operator}:" in out,
+                f"{command!r} is a usage error naming the operator, never a command with that operator as an argument", out)
+    refused = ""
+    try:
+        test_command("js=a 'x y' && b")
+    except ValueError as e:
+        refused = str(e)
+    offered = shlex.split(refused.partition("use --test ")[2])
+    t.check([test_command(v) for v in offered] == [("js", ["sh", "-c", "a 'x y' && b"])],
+            "the sh -c form the refusal names runs the whole command", refused)
+    for language in ("python", "rust"):
+        status, out = self_test_run(Path("."), "--test", f"{language}=a && b")
+        t.check(status == 2 and "sh -c" not in out and "run the other commands before the gate" in out,
+                f"{language}, whose runner reads the command's own arguments, is not offered sh -c", out)
+    t.check(test_command("ruby=\n rspec \n") == ("ruby", ["rspec"]), "a line break around a command separates nothing")
+    words = ("a", "", "b c", "&&", "x;y", "it's", '"', "\\", "\\&", "$(x)", "l\nm", "'|'")
+    for joined in itertools.product(words, repeat=3):
+        if test_command(f"js={shlex.join(joined)}")[1] != list(joined):
+            t.check(False, f"{joined} comes back from shlex.join as the same words")
+            return
+    t.check(True, f"all {len(words) ** 3} commands joined from operators, quotes and backslashes come back as the same words")
+
+
 def self_test_dispatch(t: Tap) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
@@ -391,6 +440,7 @@ def self_test() -> int:
     self_test_gate(t)
     self_test_refusals(t)
     self_test_options(t)
+    self_test_operators(t)
     self_test_dispatch(t)
     return t.end()
 

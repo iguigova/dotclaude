@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """machine_heat.py — this machine's heat, CPU and memory, and which processes use them.
 
-Watches the machine for a few seconds, then prints the CPU in use, the CPU
-package's temperature, the fans, the throttling, the memory and the swap. Then
-the busiest processes, each with its share of a core during the watch, its
-share over its whole life, its age and what started it, and the processes that
-hold the most memory. Under those, one line per finding:
+Watches the machine for a few seconds, then prints the CPU in use by the
+kernel's own count, how much of it no process alive at the end accounts for,
+the CPU package's temperature, the fans, the throttling, the memory and the
+swap. Then the busiest processes, each with its share of a core during the
+watch, its share over its whole life, its age and what started it, and the
+processes that hold the most memory. Under those, one line per finding:
 
   spin      a process that held SPIN_SHARE% of a core or more during the watch
             and over a life of SPIN_AGE seconds or more: stuck, or a long job
@@ -17,8 +18,8 @@ hold the most memory. Under those, one line per finding:
   memory    less than LOW_MEMORY% of memory is available
 
 It changes nothing and kills nothing. A process that ends during the watch is
-not seen, so a short burst can heat the CPU with nothing here to name it: a
-longer --seconds catches one that comes back. Memory that processes share
+not named. Its CPU is in the total and in the "unnamed" line, which also holds
+the kernel's interrupts and this script's own use. Memory that processes share
 counts in full for each, so their figures add up to more than is used. A sensor this machine does not
 have reads "no reading", and no finding is drawn from it.
 
@@ -85,6 +86,7 @@ class Watch(NamedTuple):
     busy: list[Busy]
     holders: list[Holder]
     memory: Memory
+    cores: float
 
 
 # ---------------------------------------------------------------- sensors
@@ -127,6 +129,16 @@ def memory_in(meminfo: str) -> Memory:
 def available_share(m: Memory) -> float:
     """The percentage of memory a new process could still take."""
     return 100 * m.available / m.total
+
+
+def cpu_seconds(stat: str, tick: int) -> float:
+    """The CPU time every core has spent working since boot, from /proc/stat."""
+    user, nice, system, _idle, _iowait, irq, softirq = map(int, stat.split()[1:8])
+    return (user + nice + system + irq + softirq) / tick
+
+
+def cpu_now() -> float:
+    return cpu_seconds(Path("/proc/stat").read_text(), os.sysconf("SC_CLK_TCK"))
 
 
 # ---------------------------------------------------------------- processes
@@ -174,9 +186,10 @@ def sample(sys_root: Path, seconds: int, pause: float = 1) -> list[Sample]:
 
 
 def watch(sys_root: Path, seconds: int) -> Watch:
-    begun, before, throttled = time.monotonic(), read_procs(), number(sys_root / THROTTLES)
+    begun, worked = time.monotonic(), cpu_now()
+    before, throttled = read_procs(), number(sys_root / THROTTLES)
     samples = sample(sys_root, seconds)
-    after, elapsed = read_procs(), time.monotonic() - begun
+    after, elapsed, used = read_procs(), time.monotonic() - begun, cpu_now() - worked
     after.pop(os.getpid())
     return Watch(
         samples=samples,
@@ -184,6 +197,7 @@ def watch(sys_root: Path, seconds: int) -> Watch:
         busy=busiest(before, after, elapsed),
         holders=largest(after),
         memory=memory_in(Path("/proc/meminfo").read_text()),
+        cores=used / elapsed,
     )
 
 
@@ -263,10 +277,15 @@ def holder_line(h: Holder) -> str:
     return f"  {h.proc.pid:>7}  {h.gib:4.1f} GiB  {h.proc.cmd[:COMMAND_WIDTH]}"
 
 
+def unnamed(w: Watch) -> float:
+    """The cores in use that no process alive at the end accounts for."""
+    return max(0.0, w.cores - sum(b.share for b in w.busy) / 100)
+
+
 def report(w: Watch, cores: int) -> str:
-    used = sum(b.share for b in w.busy) / 100
     lines = [
-        f"cpu       {100 * used / cores:.0f}% in use, {used:.1f} of {cores} cores",
+        f"cpu       {100 * w.cores / cores:.0f}% in use, {w.cores:.1f} of {cores} cores",
+        f"unnamed   {unnamed(w):.1f} cores, by processes that ended during the watch or by the kernel",
         f"heat      {span(temps(w), '°C')}",
         *fan_lines(w),
         throttle_line(w),
@@ -319,7 +338,7 @@ def self_test_proc(pid=7, cpu=600.0, age=600.0, cmd="loop", ppid=1) -> Proc:
 
 
 def self_test_watch(temp=50.0, fans=(1800,), samples=1, throttles=(5, 5), busy=(), available=50.0) -> Watch:
-    return Watch([Sample(temp, fans)] * samples, throttles, list(busy), [], Memory(100, available, 8, 8))
+    return Watch([Sample(temp, fans)] * samples, throttles, list(busy), [], Memory(100, available, 8, 8), 1.0)
 
 
 def self_test_sensors(t, root: Path) -> None:
@@ -342,6 +361,8 @@ def self_test_sensors(t, root: Path) -> None:
     kib = {"MemTotal": 32, "MemFree": 1, "MemAvailable": 8, "SwapTotal": 4, "SwapFree": 3}
     meminfo = "".join(f"{key}: {gib * 1024**2} kB\n" for key, gib in kib.items())
     t.check(memory_in(meminfo) == Memory(32, 8, 4, 3), "memory reads in GiB, what is available and not what is free", repr(memory_in(meminfo)))
+    stat = "cpu  100 200 300 9000 8000 40 60 7 5 3\ncpu0 1 1 1 1 1 1 1 1 1 1\n"
+    t.check(cpu_seconds(stat, 100) == 7, "the CPU's work is every core's, without idle, waiting or a guest's", str(cpu_seconds(stat, 100)))
 
 
 def self_test_busiest(t) -> None:
@@ -404,10 +425,11 @@ def self_test_report(t) -> None:
     busy = [Busy(self_test_proc(pid, 9000, 10000), 97, "agent") for pid in range(1, 7)]
     held = [Holder(b.proc, 2.5) for b in busy]
     samples = [Sample(83, (0, 1800)), Sample(None, ()), Sample(51, (9, 1700))]
-    w = Watch(samples, (5, 8), busy, held, Memory(32, 8, 4, 3))
+    w = Watch(samples, (5, 8), busy, held, Memory(32, 8, 4, 3), 10.0)
     lines = report(w, 16).splitlines()
     want = [
-        "cpu       36% in use, 5.8 of 16 cores",
+        "cpu       62% in use, 10.0 of 16 cores",
+        "unnamed   4.2 cores, by processes that ended during the watch or by the kernel",
         "heat      51 to 83 °C, 51 at the end",
         "fan 1     0 to 9 rpm, 9 at the end",
         "fan 2     1700 to 1800 rpm, 1700 at the end",
@@ -416,19 +438,20 @@ def self_test_report(t) -> None:
         "busiest, as a share of one core",
         "        1    97% now    90% over   2.8h  loop  (started by 1: agent)",
     ]
-    t.check(lines[:8] == want, "the report names the CPU, the heat, the fans, the memory and who is busy", *lines)
+    t.check(lines[:9] == want, "the report names the CPU, the heat, the fans, the memory and who is busy", *lines)
     t.check(
-        lines[12:14] == ["holding the most memory", "        1   2.5 GiB  loop"] and lines.index("findings") == 18,
+        lines[13:15] == ["holding the most memory", "        1   2.5 GiB  loop"] and lines.index("findings") == 19,
         "and lists the five busiest and the five that hold the most",
         *lines,
     )
     t.check("  spin      6 has held a core for 2.8h" in lines, "a spinning process past the five is still a finding", *lines)
-    calm = report(Watch([Sample(None, ())], (None, None), [], [], Memory(32, 8, 4, 3)), 16).splitlines()
+    calm = report(Watch([Sample(None, ())], (None, None), [], [], Memory(32, 8, 4, 3), 0.0), 16).splitlines()
     t.check(
-        calm[1:4] == [f"heat      {NO_READING}", f"fans      {NO_READING}", f"throttle  {NO_READING}"] and calm[-1] == "  none",
+        calm[2:5] == [f"heat      {NO_READING}", f"fans      {NO_READING}", f"throttle  {NO_READING}"] and calm[-1] == "  none",
         "what cannot be read says so",
         *calm,
     )
+    t.check(unnamed(w._replace(cores=5.0)) == 0, "a total read a moment before its processes leaves nothing unnamed, never less")
     t.check((age(3599), age(3600)) == ("60m", "1.0h"), "an age reads in hours from one hour up")
 
 

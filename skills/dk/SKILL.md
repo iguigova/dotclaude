@@ -11,37 +11,9 @@ explanation and the text supports it.
 
 ## The method
 
-- **One spread, one idea.** The page is a self-contained unit, opened by a
-  headline and a standfirst, with smaller related images around one central
-  picture. A larger subject takes as many spreads as it needs, down one page or
-  over several.
-- **Readers start anywhere.** The page has several ways in, and is read in any
-  order.
-- **The picture comes first.** Choose the object before writing a word, and
-  write only what the picture cannot say. A text with illustrations found for
-  it afterwards is the opposite of this method.
-- **Objects look real.** Cut out on white, with a drop shadow, at actual size
-  where that is possible. White takes away every other association, so the
-  thing itself holds the attention. An exploded view, a cross-section or a
-  close-up shows what the outside hides.
-- **Text comes in layers**, read in this order, and each makes sense without
-  the others:
-
-  | Layer | What it does | Such as |
-  |---|---|---|
-  | Label | names a part, in bold | **Tail** |
-  | Annotation | adds one detail to its label, in italics | *one on each hindwing* |
-  | Caption | explains one picture, under a short bold heading | **Blue band** runs down both pairs of wings. |
-  | Introduction | the standfirst: why the subject matters | a few sentences |
-
-  Each is as short as the picture lets it be, and no length is set.
-
-- **Design, not decoration.** The form follows what the subject needs: a
-  machine is taken apart, a process runs left to right, a comparison sits side
-  by side at one scale. The template is a start, never a formula. Nothing is
-  on the page only to look good.
-
-The first five are how DK's own people and *Eye* magazine describe its books.
+Read the `#method` section of `~/src/oceanhue/iguigova.github.io/style.html`
+before step 1: it is the one statement of how a page explains, with its
+layers of text. The template is a start, never a formula.
 
 ## Steps
 
@@ -72,9 +44,9 @@ The first five are how DK's own people and *Eye* magazine describe its books.
    `project_file.sh --value dk_site` where the project has one, and `~/dks`
    where it has none, which stays private. In a `dk_site` folder, add the page
    to the folder's index.
-   - The look is the user's own: `brand.css` sets the title, fonts, colours,
-     both themes and the footer, and `picture.css` beside the pages adds only
-     the spread and its labelled picture. A page's own `<style>` holds
+   - The look is the user's own, shown whole on that same page: `brand.css` sets
+     it, and `picture.css` beside the pages adds only the spread and its
+     labelled picture. A page's own `<style>` holds
      nothing but its drawing, in brand's variables. A rule every page needs goes in
      `picture.css`.
    - Both stylesheets live in the hub clone, `~/src/oceanhue/iguigova.github.io`.

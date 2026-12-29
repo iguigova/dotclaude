@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check brand.css, the base style, against every page and document using it.
 
-    brand_check.py [--root DIR] [--offline] [--diff REV]
+    brand_check.py [--root DIR] [--offline] [--diff REV] [--strays]
     brand_check.py --self-test
 
 ROOT (default ~/src/oceanhue) mirrors https://iguigova.github.io: the hub
@@ -51,6 +51,12 @@ A refactor shows 0 everywhere; an intended change shows where it lands.
 Differences are reported, never failed. A page in a repo whose build copies
 brand.css is not rendered: its copy is what `copies` checks.
 
+--strays also lists, for each file that styles a page of the brand, what it
+sets outside brand.css: a type size brand.css does not use, a colour it does
+not hold, a font named outright, and a button rule that sets its own look. A
+print layout's points count too. Strays are reported, never failed: a project
+may need one, and the list is where that is decided.
+
 Exit 0 when every check passes, 1 when one fails, 75 when all pass but the
 site gave no answer.
 """
@@ -74,9 +80,9 @@ from tap import Tap
 
 HUB = "iguigova.github.io"
 SITE = "https://iguigova.github.io/brand.css"
-TEXT = {"--ink", "--muted", "--link", "--good"}
+TEXT = {"--ink", "--muted", "--link", "--good", "--bad"}
 LARGE = {"--title", "--rule", "--line"}
-SURFACE = {"--bg", "--hair", "--band", "--panel"}
+SURFACE = {"--bg", "--hair", "--band", "--panel", "--mark"}
 RENDERS = 3
 THEME_FLAGS = {"light": [], "dark": ["--force-dark-mode"]}
 PAGES = re.compile(rb"Pages:\s+(\d+)")
@@ -92,6 +98,16 @@ LINKED = ("brand.css", "brand.js", "analytics.js")
 HEX = r"#[0-9a-fA-F]{6}"
 TOKEN = re.compile(
     rf"(--[\w-]+):\s*(?:light-dark\(\s*({HEX}),\s*({HEX})\s*\)|({HEX}))")
+
+COMMENT = re.compile(r"/\*.*?\*/", re.S)
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+SIZE = re.compile(r"(?<![\w-])font(?:-size)?:\s*([^;}]*)")
+LENGTH = re.compile(r"(?<![\w.])\d*\.?\d+(?:px|pt|rem|em|vh|cqi)\b")
+ANY_HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+FACE = re.compile(r"(?<![\w-])font-family:\s*([^;}]*)")
+BUTTON = re.compile(r"(?<![\w.#-])button(?![\w-])")
+BUTTON_LOOK = re.compile(
+    r"(?<![\w-])(?:color|background|border|border-radius|font|font-size):")
 
 
 class Report:
@@ -299,6 +315,68 @@ def check_copies(root, brand, found, rep):
             else:
                 rep.fail(f"copies: {copy.relative_to(root)} is stale;"
                          " rebuild it")
+
+
+def rules(css):
+    """(selector, declarations) of each innermost rule of CSS."""
+    return [(sel.strip(), body)
+            for sel, body in RULE.findall(COMMENT.sub("", css))]
+
+
+def type_sizes(css):
+    """Each length a font or font-size sets, a shorthand's line height out."""
+    return {n for value in SIZE.findall(COMMENT.sub("", css))
+            for n in LENGTH.findall(re.sub(r"/\s*[\w.]+", "", value))}
+
+
+def colours(css):
+    return {c.lower() for _, body in rules(css) for c in ANY_HEX.findall(body)}
+
+
+def own_faces(css):
+    return {v.strip() for v in FACE.findall(COMMENT.sub("", css))
+            if "var(" not in v and v.strip() != "inherit"}
+
+
+def own_buttons(css):
+    return {" ".join(sel.split()) for sel, body in rules(css)
+            if BUTTON.search(sel) and BUTTON_LOOK.search(body)}
+
+
+def strays(css, brand):
+    """{kind: values} of what CSS sets outside BRAND, empty kinds left out."""
+    found = {"sizes": type_sizes(css) - type_sizes(brand),
+             "colours": colours(css) - colours(brand),
+             "fonts": own_faces(css),
+             "buttons": own_buttons(css)}
+    return {kind: sorted(values) for kind, values in found.items() if values}
+
+
+def css_of(f):
+    """The CSS in F, an HTML file's being its <style> blocks."""
+    text = f.read_text(errors="replace")
+    return text if f.suffix == ".css" else "\n".join(STYLE.findall(text))
+
+
+def stylers(root, found):
+    """Every file that styles a page of the brand: the page, each CSS file it
+    links, and each CSS file that imports brand.css."""
+    brand = (root / HUB / "brand.css").resolve()
+    files = {f.resolve() for refs in found.values() for f, _, _ in refs}
+    for page, _ in pages(root, found):
+        files.add(page.resolve())
+        files |= {resolve(root, page, u)
+                  for u in LINK.findall(page.read_text(errors="replace"))}
+    return sorted(f for f in files if f.exists() and f != brand)
+
+
+def report_strays(root, found):
+    brand = (root / HUB / "brand.css").read_text()
+    print("== strays: what a page sets outside brand.css ==")
+    for f in stylers(root, found):
+        for kind, values in strays(css_of(f), brand).items():
+            print(f"  {f.relative_to(root.resolve())} {kind}: "
+                  + ", ".join(values))
 
 
 def git(hub, *args):
@@ -538,7 +616,7 @@ def first_page(pdf, stem):
     return stem.with_name(stem.name + ".png")
 
 
-def run(root, offline, rev):
+def run(root, offline, rev, stray):
     rep = Report()
     hub = root / HUB
     brand = (hub / "brand.css").resolve()
@@ -557,6 +635,8 @@ def run(root, offline, rev):
     check_counter(root, found, rep)
     check_copies(root, brand, found, rep)
     answered = True if offline else check_live(hub, rep)
+    if stray:
+        report_strays(root, found)
     if rev:
         render_diff(root, rev, rep)
     if rep.failed:
@@ -573,6 +653,7 @@ def self_test():
         self_test_build(t, root, good)
         self_test_counter(t, root)
         self_test_site(t, root, good)
+    self_test_strays(t)
     self_test_render(t)
     return t.end()
 
@@ -837,6 +918,48 @@ def self_test_site(t, root, good):
         shutil.rmtree(snap, ignore_errors=True)
 
 
+def self_test_strays(t):
+    expect = self_test_expecter(t)
+    brand = ("body { font: 15px/1.6 var(--sans); color: #666666; }"
+             " h1 { font-size: clamp(28px, 5vw, 40px); }")
+    expect(strays("p { font: 15px/20px var(--mono); color: #666666; }"
+                  " /* 9px #123456 */ i { font-size: 40px; }", brand) == {},
+           "the brand's sizes and colours, a line height and a comment"
+           " are no strays")
+    expect(strays("p { font-size: 14px; } b { font: 700 .92em Arial; }"
+                  " a { margin: 3px; color: #ABC; }", brand)
+           == {"sizes": [".92em", "14px"], "colours": ["#abc"]},
+           "a size and a colour of its own are, a margin is not")
+    expect(strays("@media print { q { font-family: Georgia; } }"
+                  " s { font-family: var(--head); }"
+                  " u { font-family: inherit; }", brand)
+           == {"fonts": ["Georgia"]},
+           "a font named outright is one, inside @media too")
+    expect(strays("button { justify-self: start; } .button { color: red; }"
+                  " .try button:hover { color: red; }", brand)
+           == {"buttons": [".try button:hover"]},
+           "a button rule is one only when it sets the button's look")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / HUB).mkdir()
+        (root / "p").mkdir()
+        (root / HUB / "brand.css").write_text(brand)
+        (root / "p" / "own.css").write_text("i { font-size: 9px; }")
+        (root / "p" / "far.css").write_text("i { font-size: 8px; }")
+        (root / "p" / "a.html").write_text(
+            f'<link rel="stylesheet" href="../{HUB}/brand.css">'
+            '<link rel="stylesheet" href="own.css">'
+            '<link rel="stylesheet" href="gone.css">'
+            "<style>b { color: #123456; }</style> #abcdef")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            report_strays(root, consumers(root))
+        expect(out.getvalue().splitlines()[1:]
+               == ["  p/a.html colours: #123456", "  p/own.css sizes: 9px"],
+               "the page and the CSS it links are read; prose, an unlinked"
+               " file and a missing one are not")
+
+
 def self_test_render(t):
     expect = self_test_expecter(t)
     shots = {"old": [10, 30], "new": [14, 17, 40]}
@@ -854,12 +977,13 @@ def main():
     ap.add_argument("--root", default="~/src/oceanhue")
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--diff", metavar="REV")
+    ap.add_argument("--strays", action="store_true")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
     root = pathlib.Path(args.root).expanduser()
-    return run(root, args.offline, args.diff)
+    return run(root, args.offline, args.diff, args.strays)
 
 
 if __name__ == "__main__":

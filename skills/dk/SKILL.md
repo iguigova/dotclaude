@@ -13,30 +13,35 @@ explanation and the text supports it.
 
 - **One spread, one idea.** The page is a self-contained unit, opened by a
   headline and a standfirst, with smaller related images around one central
-  picture. A subject with two ideas is two pages.
+  picture. A larger subject takes as many spreads as it needs, down one page or
+  over several.
+- **Readers start anywhere.** The page has several ways in, and is read in any
+  order.
 - **The picture comes first.** Choose the object before writing a word, and
   write only what the picture cannot say. A text with illustrations found for
   it afterwards is the opposite of this method.
-- **Objects look real.** Cut out on white, large, with a drop shadow, at
-  actual size where that is possible. An exploded view, a cross-section or a
+- **Objects look real.** Cut out on white, with a drop shadow, at actual size
+  where that is possible. White takes away every other association, so the
+  thing itself holds the attention. An exploded view, a cross-section or a
   close-up shows what the outside hides.
 - **Text comes in layers**, read in this order, and each makes sense without
   the others:
 
-  | Layer | What it does | Length |
+  | Layer | What it does | Such as |
   |---|---|---|
-  | Label | names a part, in bold | 1 to 3 words |
-  | Annotation | adds one detail to its label, in italics | up to 12 words |
-  | Caption | explains one picture, under a short bold heading | up to 30 words |
-  | Introduction | the standfirst: why the subject matters | up to 45 words |
+  | Label | names a part, in bold | **Tail** |
+  | Annotation | adds one detail to its label, in italics | *one on each hindwing* |
+  | Caption | explains one picture, under a short bold heading | **Blue band** runs down both pairs of wings. |
+  | Introduction | the standfirst: why the subject matters | a few sentences |
+
+  Each is as short as the picture lets it be, and no length is set.
 
 - **Design, not decoration.** The form follows what the subject needs: a
   machine is taken apart, a process runs left to right, a comparison sits side
   by side at one scale. The template is a start, never a formula. Nothing is
   on the page only to look good.
 
-The first four are how DK's own people and *Eye* magazine describe its books.
-The lengths are this skill's.
+The first five are how DK's own people and *Eye* magazine describe its books.
 
 ## Steps
 
@@ -65,16 +70,33 @@ The lengths are this skill's.
 4. **Build the page** from `template.html` beside this file, as
    `<folder>/<slug>/index.html` with its images next to it. The folder is
    `project_file.sh --value dk_site` where the project has one, and `~/dks`
-   where it has none, which stays private. In a `dk_site` folder, replace the
-   `site head` and `site foot` comments with the lines an existing page there
-   carries, and add the page to the folder's index. Elsewhere, delete them.
+   where it has none, which stays private. In a `dk_site` folder, add the page
+   to the folder's index.
+   - The look is the user's own: `brand.css` sets the title, fonts, colours,
+     both themes and the footer, and `picture.css` beside the pages adds only
+     the spread and its labelled picture. A page's own `<style>` holds
+     nothing but its drawing, in brand's variables. A rule every page needs goes in
+     `picture.css`.
+   - Both stylesheets live in the hub clone, `~/src/oceanhue/iguigova.github.io`.
+     A page in `~/dks` links them, `brand.js` and `picture.js` there by whole
+     path, and drops the `analytics.js` line and the footer's links.
+   - `--ratio` on the stage is its width over its height. Set it, and the
+     object's size, before placing any label. The object is what the eye
+     goes to first, and it gets there by the white space round it, not by
+     filling the page.
    - Every position is a percentage of the stage. Place the object, read each
      part's point off the render, and set the label's `data-at` to it.
-   - Labels sit in the white space at either side, in the order of the points
-     they name, so no two leader lines cross.
+   - Labels sit in the white space all round the object, near the parts they
+     name, so no leader crosses another or runs over text. A label's class says
+     which side of the picture it is on, and `--x --y` is where its line
+     leaves it.
+   - A stage holds any number of objects, and a page any number of stages, so a
+     sequence, a comparison or a thing taken apart gets a `section` with a stage
+     of its own.
    - Real text everywhere, `alt` on every image, and nothing in colour alone.
 5. **Look at it.** `page_shots.sh <page> <scratchpad folder>` renders the page
-   wide, on a phone and printed, and fails when it takes more than one sheet.
+   wide, on a phone and printed, and says how many sheets it takes; any
+   number is fine.
    Open all three images. Each leader touches the part its label names, no
    text overlaps, and the picture is the first thing seen. Fix and look again.
 6. **Test it without the text.** Read only the labels, then only the captions:

@@ -5,8 +5,7 @@
 # Writes <folder>/wide.png, narrow.png, print.pdf and print-1.png, one per
 # printed sheet, and prints how many sheets it takes.
 #
-#   0   rendered, on one sheet
-#   1   rendered, on more than one sheet
+#   0   rendered
 #   2   usage, or no such page
 #   75  Chrome or pdftoppm gave no render
 #
@@ -49,10 +48,10 @@ self_test() {
   echo '<p>x' > "$d/page.html"
   run() { (cd "$d" && PATH="$d/bin:$PATH" LOG="$d/log" "$self" "$@" 2>/dev/null; echo "exit $?"); }
 
-  tap_is "a page that prints on one sheet passes" "$(SHEETS=1 run page.html out)" $'sheets: 1\nexit 0'
+  tap_is "a page that prints on one sheet says so" "$(SHEETS=1 run page.html out)" $'sheets: 1\nexit 0'
   tap_is "each view is written" "$(cd "$d/out" && echo *)" "narrow.png print-1.png print.pdf wide.png"
   tap_like "a relative page reaches Chrome as a whole path" "$(cat "$d/log")" "*file://$d/page.html*"
-  tap_is "a page that runs to two sheets fails" "$(SHEETS=2 run page.html out)" $'sheets: 2\nexit 1'
+  tap_is "a page that runs to two sheets passes and says so" "$(SHEETS=2 run page.html out)" $'sheets: 2\nexit 0'
   tap_is "a sheet left by an earlier run is not counted" "$(SHEETS=1 run page.html out)" $'sheets: 1\nexit 0'
   tap_is "a Chrome that renders nothing is no answer, whatever an earlier run left" \
     "$(SHEETS=1 DEAD=1 run page.html out)" "exit 75"
@@ -80,4 +79,3 @@ pdftoppm -r 110 -png "$out/print.pdf" "$out/print" >&2
 sheets=$(find "$out" -name 'print-*.png' | wc -l)
 [[ "$sheets" -gt 0 ]] || { echo "page_shots: pdftoppm drew no sheet" >&2; exit 75; }
 echo "sheets: $sheets"
-[[ "$sheets" -eq 1 ]]

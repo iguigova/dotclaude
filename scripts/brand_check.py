@@ -75,7 +75,7 @@ from tap import Tap
 HUB = "iguigova.github.io"
 SITE = "https://iguigova.github.io/brand.css"
 TEXT = {"--ink", "--muted", "--link", "--good"}
-LARGE = {"--title", "--rule"}
+LARGE = {"--title", "--rule", "--line"}
 SURFACE = {"--bg", "--hair", "--band", "--panel"}
 RENDERS = 3
 THEME_FLAGS = {"light": [], "dark": ["--force-dark-mode"]}

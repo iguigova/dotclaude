@@ -1,7 +1,7 @@
 ---
 name: review:pr
-description: Review a GitHub PR — read the merge gate and your own review history, fetch the diff, check against coding standards, the team's security incident classes, codebase consistency, and import boundaries, produce educational insights, and (on confirmation) post the review with selected Critical/Medium inline findings back to GitHub. Marks the review on the PR's ticket — first reviewer and code-review status, then testing or back to in progress by the verdict — comments the outcome on the ticket every time, and reacts to the team's review thread with ✅ or 💬, never a text reply.
-argument-hint: <PR-URL or REPO#NUMBER>
+description: Review a GitHub PR, or a local branch that has no PR yet — read the merge gate and your own review history, fetch the diff, check against coding standards, the team's security incident classes, codebase consistency, and import boundaries, produce educational insights, and (on confirmation) post the review with selected Critical/Medium inline findings back to GitHub. Marks the review on the PR's ticket — first reviewer and code-review status, then testing or back to in progress by the verdict — comments the outcome on the ticket every time, and reacts to the team's review thread with ✅ or 💬, never a text reply.
+argument-hint: <PR-URL, REPO#NUMBER or branch>
 ---
 
 Review this PR: $ARGUMENTS
@@ -23,6 +23,26 @@ gh_pr_start.sh [<pr-ref>]
 Show what it prints; its `pr:` URL is `<pr-ref>` below.
 
 Each later block recomputes `D` with `gh_pr_workdir.sh`. `"$D/pr.json"` is the fetch every later step reuses; `gh_pr_fetch.sh --help` states its JSON. The reviewer's login is `author`; there is no `user` field.
+
+### A branch with no PR
+
+A branch is reviewed from its clone and delivered in chat. Nothing is posted: skip **The ticket**, §2, §6 and §7's ticket steps, and journal it. The `gh_pr_*` helpers that take a `<pr-ref>` refuse a branch, so these stand in for them, run in the clone:
+
+```bash
+BASE=$(git merge-base origin/HEAD <branch>)
+git diff --name-only "$BASE" <branch> \
+  | jq -Rn '{meta: {files: [inputs | {path: .}]}}' | gh_pr_guidelines.sh        # §3
+git diff "$BASE" <branch> > <scratchpad>/pr.diff
+gh_pr_diff_index.py --diff-file <scratchpad>/pr.diff \
+  --head-sha "$(git rev-parse <branch>)" > <scratchpad>/pr-index.json            # §4
+change_gate.py --base "$BASE" --test '<language>=<the tests for the change>'     # §4, structure and tests
+git show <branch>:<path>                                                         # §4, a file at the head
+git grep -nE '<ere>' <branch> -- '<glob>'                                        # §4, a search at the head
+```
+
+`change_gate.py` reads the checkout, so the clone is on the branch and clean. It counts whole files: a function it names that the diff does not touch was that complex before. In a partial clone, `git grep` on a commit that is not checked out downloads each file on its own.
+
+The gate is the repo's CI commands, run locally. The Security section reads the team's sources only for a team's repository; for any other, review against the repo's own security policy and `coding_guidelines.md` → **Security**, and say so.
 
 ### The ticket
 

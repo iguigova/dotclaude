@@ -56,8 +56,15 @@
     {"prompt": "work ABC-1234 through to done", "fires": true},
     {"prompt": "what's the priority field on ABC-1234?", "fires": false}
   ],
+  "contribute": [
+    {"prompt": "I found a bug in the open source project acme/widgets, fix it on my fork and report it by their guidelines", "fires": true},
+    {"prompt": "help me contribute a fix to https://github.com/acme/widgets", "fires": true},
+    {"prompt": "review https://github.com/acme/widgets/pull/42", "fires": false},
+    {"prompt": "write a CONTRIBUTING.md for this repo", "fires": false}
+  ],
   "qa": [
     {"prompt": "hand ABC-1234 to QA with testing instructions and evidence", "fires": true},
+    {"prompt": "QA the branch fix-empty-size, it has no ticket: run it before and after and write up the evidence", "fires": true},
     {"prompt": "what does QA stand for?", "fires": false}
   ],
   "review:pr": [
@@ -65,7 +72,8 @@
     {"prompt": "can you review acme/api#42 for me and tell me if it is safe to merge", "fires": true},
     {"prompt": "address the greptile comments on https://github.com/acme/api/pull/42 and reply", "fires": false},
     {"prompt": "ask the team in slack to review the PRs for ABC-12", "fires": false},
-    {"prompt": "review acme/api#42, approve it and update the ticket", "fires": true}
+    {"prompt": "review acme/api#42, approve it and update the ticket", "fires": true},
+    {"prompt": "review my branch fix-empty-size before I open a PR, is it safe to merge?", "fires": true}
   ],
   "backup": [
     {"prompt": "back up this machine now", "fires": true},

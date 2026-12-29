@@ -73,7 +73,7 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 <div class="wrap">
 <h1>gh_pr_structure.py in C4</h1>
 <p class="lede">It gives the structure step of <code>/review:pr</code> its numbers. It parses each source file a PR changes, at the merge base and at the head, and measures what the change did to its shape. Then it ranks the files so the review starts where the shape changed most.</p>
-<p class="src">It describes <code>~/.claude/scripts/gh_pr_structure.py</code> (<span data-lines="scripts/gh_pr_structure.py">858</span> lines) and <code>skills/review:pr/SKILL.md:<span data-file="skills/review:pr/SKILL.md" data-at="Rank before reading, too" data-to="read those lines by eye.">106-126</span></code>. Every line number and every quoted block is filled from those files by <code>page_refs.py</code>, and the commit gate refuses a change that moves one without rewriting this page. The live statement of every field and rule is <code>gh_pr_structure.py --help</code>.</p>
+<p class="src">It describes <code>~/.claude/scripts/gh_pr_structure.py</code> (<span data-lines="scripts/gh_pr_structure.py">858</span> lines) and <code>skills/review:pr/SKILL.md:<span data-file="skills/review:pr/SKILL.md" data-at="Rank before reading, too" data-to="read those lines by eye.">126-146</span></code>. Every line number and every quoted block is filled from those files by <code>page_refs.py</code>, and the commit gate refuses a change that moves one without rewriting this page. The live statement of every field and rule is <code>gh_pr_structure.py --help</code>.</p>
 <figure>
 <div class="dia">
 <svg viewBox="0 0 960 380" role="img" aria-label="System context: the reviewer, the commit gate and the selftest workflow run gh_pr_structure.py; it fetches files from GitHub, and its parser and grammars from package hosts.">
@@ -145,7 +145,7 @@ footer{border-top:1px solid var(--line);color:var(--muted)}
 <p>Lines, complexity, nesting, exits and parameters, at both commits, from a real tree-sitter parse of Python, Ruby, TypeScript, TSX, JavaScript and Dart (<code>GRAMMARS</code>, :<span data-file="scripts/gh_pr_structure.py" data-at="GRAMMARS = {">155</span>).</p>
 </div>
 </div>
-<p>The step's instructions are in <code>skills/review:pr/SKILL.md:<span data-file="skills/review:pr/SKILL.md" data-at="Rank before reading, too" data-to="read those lines by eye.">106-126</span></code>. Run the script, print the ranking with <code>jq</code>, and start reading at its top. A parse error or <code>functions: null</code> means reading those lines by eye.</p>
+<p>The step's instructions are in <code>skills/review:pr/SKILL.md:<span data-file="skills/review:pr/SKILL.md" data-at="Rank before reading, too" data-to="read those lines by eye.">126-146</span></code>. Run the script, print the ranking with <code>jq</code>, and start reading at its top. A parse error or <code>functions: null</code> means reading those lines by eye.</p>
 </div>
 </section>
 

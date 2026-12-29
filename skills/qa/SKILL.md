@@ -1,7 +1,7 @@
 ---
 name: qa
-description: "Hand a fix to QA and prove it first: bring up the PR environment, post QA instructions on the Jira ticket, run every step in that environment, and post the evidence as a threaded reply. User-invoked via `/qa [KEY]`, or when the user asks for testing instructions plus evidence on a ticket."
-argument-hint: <ticket-key> [PR refs]
+description: "Hand a fix to QA and prove it first: bring up the PR environment, post QA instructions on the Jira ticket, run every step in that environment, and post the evidence as a threaded reply. A branch with no ticket gets a local before-and-after run and an evidence page. User-invoked via `/qa [KEY or branch]`, or when the user asks for testing instructions plus evidence on a ticket or a branch."
+argument-hint: <ticket-key or branch> [PR refs]
 ---
 
 # /qa — QA instructions, then evidence
@@ -12,6 +12,15 @@ Hand $ARGUMENTS to QA. The product is two comments on the ticket:
 2. **QA evidence**, your own run of those instructions, posted as a threaded reply to them.
 
 The evidence numbers its tests to match the instructions one for one. When the project's memory names a reference pair of comments, follow its layout.
+
+## A branch with no ticket
+
+The product is one evidence page in place of the two comments, and the steps below hold with these changes:
+
+- **Environment (§2).** Run two instances of the product side by side, one built from the merge base and one from the branch, each with its own empty data folder and no access to real accounts. Stand in for an outside service at its network boundary only, so everything after it is the product's own code. Stop both at the end.
+- **Steps (§3, §4).** Cover what the change fixes, what already worked, and what must still be refused. Run every step on both instances. At least one input is a real one, found in public, not made for the test.
+- **Results (§5).** The table has a column for each instance. A step the fix is for passes only when the first instance shows the defect.
+- **The page.** Commit, date, setup, results, a screenshot of each instance, the checks with their counts, and what is not covered. Beside it go the scripts that repeat the run, which hold no private path, name or token. It is published only once the user approves, on a branch of the user's fork that is separate from the fix.
 
 ## 1. Read what is being tested
 

@@ -306,7 +306,7 @@ source "$AUTH"
 VIEW=$(mktemp)
 trap 'rm -f "$VIEW"' EXIT
 
-RENDERED=$(atlassian_get "${ATLASSIAN_SITE}/wiki/rest/api/content/${PAGE_ID}?expand=body.view") || {
+RENDERED=$(atlassian_get "${ATLASSIAN_SITE}/wiki/api/v2/pages/${PAGE_ID}?body-format=view") || {
   echo "Page ${PAGE_URL} was created but could not be read back; check it renders, then comment the link on ${TICKET}." >&2
   exit 1; }
 jq -r '.body.view.value' <<<"$RENDERED" > "$VIEW"

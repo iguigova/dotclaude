@@ -340,15 +340,16 @@ def gather_slack(out, links):
 
 
 def gather_siblings(out):
-    pages = get(f"/wiki/rest/api/content/{value('postmortem_parent')}/child/page",
+    pages = get('/wiki/rest/api/content/search',
+                cql=f"type=page AND parent={value('postmortem_parent')}",
                 expand='history', limit=PAGE_SIZE)['results']
     lines, ordered = sibling_lines(pages)
     write(out, 'siblings.md',
           '# Reports under the post-mortem parent page\n\n'
           + ('\n'.join(lines) or 'none') + '\n')
     if ordered:
-        page = get(f"/wiki/rest/api/content/{ordered[0]['id']}",
-                   expand='body.storage')
+        page = get(f"/wiki/api/v2/pages/{ordered[0]['id']}",
+                   **{'body-format': 'storage'})
         write(out, 'latest-sibling.storage.html',
               page['body']['storage']['value'])
 
@@ -472,7 +473,8 @@ def self_test_issue(key, link_to=None, attach=False, text=''):
 
 def self_test_routes():
     api = 'https://site.example/rest/api/2/issue'
-    wiki = 'https://site.example/wiki/rest/api/content'
+    search = 'https://site.example/wiki/rest/api/content/search'
+    pages = 'https://site.example/wiki/api/v2/pages'
     slack = 'https://w.slack.com/archives'
     routes = {
         f'{api}/XYZ-1?fields=%2Aall': self_test_issue(
@@ -483,10 +485,10 @@ def self_test_routes():
         f'{api}/XYZ-1?fields=key': {'key': 'XYZ-1'},
         'https://site.example/att/7': 'log',
         'https://site.example/att/8': 'log 2',
-        f'{wiki}/77001/child/page?expand=history&limit=100': {'results': [
+        f'{search}?cql=type%3Dpage+AND+parent%3D77001&expand=history&limit=100': {'results': [
             {'id': '5', 'title': 'old', 'history': {'createdDate': '2026-08-01T10:00:00.000Z'}},
             {'id': '6', 'title': 'new', 'history': {'createdDate': '2026-09-01T10:00:00.000Z'}}]},
-        f'{wiki}/6?expand=body.storage': {'body': {'storage': {'value': '<p>newest</p>'}}},
+        f'{pages}/6?body-format=storage': {'body': {'storage': {'value': '<p>newest</p>'}}},
     }
     for key in ('XYZ-1', 'XYZ-2'):
         routes[f'{api}/{key}/comment?startAt=0&maxResults=100'] = {

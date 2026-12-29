@@ -28,7 +28,7 @@
     display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
   .flow > li { margin: 0; display: flex; align-items: center; gap: 8px; }
   .flow > li + li::before { content: "→"; color: var(--muted); font-size: 18px; }
-  .box { border: 1px solid var(--hair); border-radius: 8px; padding: 8px 12px;
+  .box { border: 1px solid var(--hair); border-radius: 3px; padding: 8px 12px;
     background: var(--bg); font-size: 14px; line-height: 1.35; }
   .box small { display: block; color: var(--muted); font-size: 12px; }
   .box.code { border: 2px solid var(--link); background: var(--panel); }
@@ -41,7 +41,7 @@
   }
 
   /* A real refusal, as the terminal shows it. */
-  .term { margin: 22px 0 0; padding: 14px 16px; border-radius: 8px; background: var(--panel);
+  .term { margin: 22px 0 0; padding: 14px 16px; border-radius: 3px; background: var(--panel);
     border: 1px solid var(--hair); font: 13px/1.6 var(--mono); max-width: 68ch; overflow-wrap: anywhere; }
   .term p { margin: 0; max-width: none; }
   .term .me { color: var(--ink); }
@@ -51,20 +51,18 @@
   .term .ok { color: var(--good); }
 
   /* The gate, run on what a visitor types. */
-  .try { margin: 22px 0 0; max-width: 68ch; }
   .try label { display: block; font-size: 14px; margin: 0 0 4px; }
-  .try textarea { display: block; width: 100%; min-height: 64px; padding: 10px 12px; font: 14px/1.5 var(--mono);
-    color: var(--ink); background: var(--bg); border: 1px solid var(--muted); border-radius: 8px; resize: vertical; }
+  .try textarea { display: block; width: 100%; min-height: 64px; font: 14px/1.5 var(--mono); resize: vertical; }
   .try .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 0; }
   .try .caption { margin: 0; }
   .try .term { margin-top: 12px; }
   .try summary { min-height: 28px; cursor: pointer; }
-  .next { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; padding: 0; margin: 14px 0 0; max-width: none; }
+  .next { display: flex; flex-wrap: wrap; gap: 0 24px; list-style: none; padding: 0; margin: 14px 0 0; max-width: none; }
   .next li { margin: 0; }
   .next a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; }
 
   /* The loop. */
-  .loop { width: 100%; max-width: 660px; height: auto; display: block; }
+  .loop { width: 100%; max-width: 900px; margin: 0 auto; height: auto; display: block; }
   .loop .track { fill: none; stroke: var(--hair); stroke-width: 2; }
   .loop .arrow { fill: var(--muted); }
   .loop .node rect { fill: var(--bg); stroke: var(--hair); stroke-width: 1.5; }
@@ -84,7 +82,7 @@
   .rows > li { margin: 0; }
   .rows h3 { margin: 0 0 6px; font-size: 16px; }
   .vs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  .vs p { margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 14px; max-width: none; }
+  .vs p { margin: 0; padding: 8px 10px; border-radius: 3px; font-size: 14px; max-width: none; }
   .vs .plain { background: var(--panel); color: var(--muted); }
   .vs .ours { border: 1px solid var(--good); }
   .vs .plain::before { content: "✗ Plain  "; font: 12px var(--mono); color: var(--link); white-space: pre; }
@@ -96,7 +94,7 @@
   .fork { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;
     margin: 10px 0 0; padding: 14px 0 0; border-top: 2px solid var(--hair); }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 16px 0 0; }
-  .out { border: 1px solid var(--hair); border-top-width: 4px; border-radius: 6px; padding: 10px 12px;
+  .out { border: 1px solid var(--hair); border-top-width: 4px; border-radius: 3px; padding: 10px 12px;
     font-size: 14px; }
   .out b { display: block; font-size: 15px; margin-bottom: 2px; }
   .out.yes { border-top-color: var(--good); }
@@ -114,17 +112,15 @@
   .census th { color: var(--muted); font-weight: 400; font-size: 12px; }
   .census tr.cut td { color: var(--link); }
   .census tr.cut td:first-child::after { content: "  ← nothing runs it, nothing names it"; color: var(--muted); }
-  .scroll { overflow-x: auto; }
   @media (max-width: 640px) {
     .census .wide { display: none; }
     .census { font-size: 12px; }
     .census th, .census td { padding: 5px 6px; }
     .census tr.cut td:first-child::after { display: block; content: "nothing runs it, nothing names it"; font-size: 12px; white-space: normal; }
   }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* The audit: the credo at the centre. */
-  .credo { margin: 0; padding: 14px 16px; border: 2px solid var(--link); border-radius: 8px; max-width: none; }
+  .credo { margin: 0; padding: 14px 16px; border: 2px solid var(--link); border-radius: 3px; max-width: none; }
   .credo a { font: 15px var(--mono); }
   .credo q { display: block; font-size: 20px; color: var(--ink); margin: 4px 0 0; quotes: "“" "”"; }
   .box.credo-box { border: 2px solid var(--link); }
@@ -134,7 +130,7 @@
   /* What's in the repo: live counts, and one bar split by who it is for. */
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .stat { border: 1px solid var(--hair); border-radius: 8px; padding: 10px 14px; }
+  .stat { border: 1px solid var(--hair); border-radius: 3px; padding: 10px 14px; }
   .stat b { display: block; font: 700 32px/1.1 var(--mono); color: var(--ink); }
   .stat span { color: var(--muted); font-size: 13px; }
   .split { display: flex; gap: 2px; height: 14px; margin: 18px 0 6px; }
@@ -153,7 +149,7 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap spread">
 <header>
   <div>
     <p class="eyebrow">My Claude Code setup</p>
@@ -161,24 +157,12 @@
     <p class="lead">I write code with Claude Code, an AI that works in my terminal. It's good, but an hour into a task
       the rules I gave it are buried in the conversation. So I turned the ones that matter most into small programs,
       which can stop a step before it happens.</p>
-    <form class="try" id="try">
-      <label for="reply">One of my rules is that a question for me goes in a dialog, where I have to pick an answer. Here's a reply the assistant might end on. You can change it and run the gate on it.</label>
-      <textarea id="reply" rows="2" spellcheck="false">Done. Shall I commit?</textarea>
-      <div class="row"><button type="submit" id="run">Run the gate</button>
-        <span class="caption">Runs my real <a href="https://github.com/iguigova/dotclaude/blob/main/scripts/ask_gate.py">ask_gate.py</a> in your browser. The first run fetches Python, which takes a few seconds.</span></div>
-      <div class="term" id="verdict" role="status">
-        <p class="me">● Done. Shall I commit?</p>
-        <p class="no">✗ sent back by ask_gate.py</p>
-        <p class="why">This reply holds a question in prose: "Shall I commit?".</p>
-      </div>
-    </form>
-    <ul class="next"><li><a href="map/">See how it fits together</a></li><li><a href="#plugin">Use two of the gates</a></li></ul>
   </div>
 </header>
 <main>
 
-<section aria-labelledby="h-loop">
-  <h2 id="h-loop">The loop</h2>
+<section class="stage" aria-labelledby="h-loop">
+  <h2 class="sr" id="h-loop">The loop</h2>
   <div>
     <svg class="loop" viewBox="0 0 660 400" role="img" aria-labelledby="loop-t">
       <title id="loop-t">A loop of seven steps: session starts, hooks (a gate that can refuse a step), work, the commit gate (tests must catch bugs), commit, session ends, and the 04:30 check (a gate that rechecks every fact), then back to the next session.</title>
@@ -220,6 +204,24 @@
     </ol>
   </div>
 </section>
+
+<div class="support">
+<section aria-labelledby="h-try">
+  <h2 id="h-try">Try a gate</h2>
+  <form class="try" id="try">
+    <label for="reply">A question for me goes in a dialog, where I have to pick an answer. Here’s a reply that breaks that rule. Change it, and run the gate on it.</label>
+    <textarea id="reply" rows="2" spellcheck="false">Done. Shall I commit?</textarea>
+    <div class="row"><button type="submit" id="run">Run the gate</button>
+      <span class="caption">Runs my real <a href="https://github.com/iguigova/dotclaude/blob/main/scripts/ask_gate.py">ask_gate.py</a> in your browser. The first run fetches Python, which takes a few seconds.</span></div>
+    <div class="term" id="verdict" role="status">
+      <p class="me">● Done. Shall I commit?</p>
+      <p class="no">✗ sent back by ask_gate.py</p>
+      <p class="why">This reply holds a question in prose: "Shall I commit?".</p>
+    </div>
+  </form>
+  <ul class="next"><li><a href="map/">See how it fits together</a></li><li><a href="#plugin">Use two of the gates</a></li></ul>
+</section>
+</div>
 
 <section aria-labelledby="h-hooks">
   <h2 id="h-hooks">Gates refuse. They don't remind.</h2>
@@ -299,7 +301,7 @@
     <p>One table of everything I wrote for it: how often each piece runs, what a run costs, when it last changed, and what names it.</p>
     <div class="scroll">
       <table class="census">
-        <caption class="sr-only">A few rows from the census on 18 November 2026</caption>
+        <caption class="sr">A few rows from the census on 18 November 2026</caption>
         <thead><tr><th scope="col">name</th><th scope="col">runs</th><th scope="col" class="wide">$ / run</th><th scope="col" class="wide">last edit</th><th scope="col">named by</th></tr></thead>
         <tbody>
           <tr><td>change_gate.py</td><td>100</td><td class="wide">–</td><td class="wide">2026-11-18</td><td>25</td></tr>

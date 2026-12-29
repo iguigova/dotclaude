@@ -65,11 +65,11 @@ csu_next_version() {  # FETCHED CURRENT
   echo $(( fetched + 1 ))
 }
 
-csu_payload() {  # TITLE SPACE BODY_FILE VERSION
-  jq -n --arg title "$1" --arg space "$2" --rawfile body "$3" --argjson ver "$4" \
-    '{ version: { number: $ver }, title: $title, type: "page",
-       space: { key: $space },
-       body: { storage: { value: $body, representation: "storage" } } }'
+csu_payload() {  # TITLE PAGE_ID BODY_FILE VERSION
+  jq -n --arg title "$1" --arg id "$2" --rawfile body "$3" --argjson ver "$4" \
+    '{ id: $id, status: "current", title: $title,
+       version: { number: $ver },
+       body: { representation: "storage", value: $body } }'
 }
 
 csu_self_test() {
@@ -106,8 +106,10 @@ csu_self_test() {
   local body payload
   body=$(mktemp)
   printf '<p>a & b</p>' > "$body"
-  payload=$(csu_payload "T" "SP" "$body" 8)
-  tap_is "the body is carried verbatim, unescaped by the shell" "$(jq -r '.body.storage.value' <<<"$payload")" \
+  payload=$(csu_payload "T" "42" "$body" 8)
+  tap_is "the payload names its page and stays current" "$(jq -r '"\(.id) \(.status)"' <<<"$payload")" \
+    '42 current'
+  tap_is "the body is carried verbatim, unescaped by the shell" "$(jq -r '.body.value' <<<"$payload")" \
     '<p>a & b</p>'
   tap_is "the version is a number, not a string" "$(jq -r '.version.number | type' <<<"$payload")" \
     'number'
@@ -121,7 +123,7 @@ csu_self_test() {
   tap_project "$run"
   cat > "$run/.claude/scripts/atlassian_lib.sh" <<'STUB'
 ATLASSIAN_SITE=https://example.invalid JIRA_USER=u JIRA_TOKEN=t
-atlassian_curl() { printf '{"version":{"number":%s},"space":{"key":"SP"},"title":"T"}' "$STUB_AT"; }
+atlassian_curl() { printf '{"version":{"number":%s},"title":"T"}' "$STUB_AT"; }
 atlassian_get() { [[ "$STUB_AT" != gone ]] || { echo "atlassian_lib.sh: HTTP 404" >&2; return 75; }; atlassian_curl "$@"; }
 STUB
   cat > "$run/bin/curl" <<'STUB'
@@ -141,7 +143,7 @@ STUB
       CLAUDE_CODE_SESSION_ID="${3:-}" DRAFT_GATE_DIR="$run/gate" \
       bash "$self" --from "$run/page/42.storage.html") >/dev/null 2>&1 || st=$?
     printf '%s/%s/%s' "$st" "$(cat "$run/page/42.version")" \
-      "$( [[ -f "$sent" ]] && jq -c '[.version.number, .body.storage.value]' "$sent")"
+      "$( [[ -f "$sent" ]] && jq -c '[.version.number, .body.value]' "$sent")"
   }
   tap_is "a write sends the file at the next version and records it" \
     "$(live 7 200)" '0/8/[8,"<p>new</p>"]'
@@ -174,16 +176,15 @@ read -r PAGE_ID FETCHED_VER <<<"$(csu_source "$FROM")" && [[ -n "${PAGE_ID:-}" ]
 # shellcheck disable=SC1091
 # shellcheck source=atlassian_lib.sh
 source "$("$PF" --script atlassian_lib.sh)"
-BASE="${ATLASSIAN_SITE}/wiki/rest/api/content"
+BASE="${ATLASSIAN_SITE}/wiki/api/v2/pages"
 
-CURRENT=$(atlassian_get "${BASE}/${PAGE_ID}?expand=version,space") \
+CURRENT=$(atlassian_get "${BASE}/${PAGE_ID}") \
   || { echo "confluence_safe_update: page $PAGE_ID could not be read; nothing was sent" >&2; exit 1; }
 CUR_VER=$(echo "$CURRENT" | jq -r '.version.number // empty')
-SPACE_KEY=$(echo "$CURRENT" | jq -r '.space.key // empty')
 CUR_TITLE=$(echo "$CURRENT" | jq -r '.title // empty')
 
-if [[ -z "$CUR_VER" || -z "$SPACE_KEY" ]]; then
-  echo "Failed to fetch current page $PAGE_ID (no version/space in response):" >&2
+if [[ -z "$CUR_VER" ]]; then
+  echo "Failed to fetch current page $PAGE_ID (no version in response):" >&2
   echo "$CURRENT" | head -5 >&2
   exit 1
 fi
@@ -197,7 +198,7 @@ PAYLOAD_FILE=$(mktemp)
 RESP_FILE=$(mktemp)
 trap 'rm -f "$PAYLOAD_FILE" "$RESP_FILE"' EXIT
 
-csu_payload "$TITLE" "$SPACE_KEY" "$FROM" "$NEW_VER" > "$PAYLOAD_FILE"
+csu_payload "$TITLE" "$PAGE_ID" "$FROM" "$NEW_VER" > "$PAYLOAD_FILE"
 
 HTTP_CODE=$(curl -s -o "$RESP_FILE" -w "%{http_code}" \
   -X PUT "${BASE}/${PAGE_ID}" \

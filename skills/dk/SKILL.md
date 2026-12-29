@@ -45,13 +45,16 @@ layers of text. The template is a start, never a formula.
    where it has none, which stays private. In a `dk_site` folder, add the page
    to the folder's index.
    - The look is the user's own, shown whole on that same page: `brand.css` sets
-     it, and `picture.css` beside the pages adds only the spread and its
-     labelled picture. A page's own `<style>` holds
+     it, spread and stage included, and `picture.css` beside the pages adds only
+     the labelled picture. A page's own `<style>` holds
      nothing but its drawing, in brand's variables. A rule every page needs goes in
      `picture.css`.
    - Both stylesheets live in the hub clone, `~/src/oceanhue/iguigova.github.io`.
      A page in `~/dks` links them, `brand.js` and `picture.js` there by whole
      path, and drops the `analytics.js` line and the footer's links.
+   - A stage of cut-out photos takes the class `paper`, a light ground in
+     either theme. A thing that carries its own colours, such as a card, a
+     chart or a drawing in brand's variables, stands on the page without it.
    - `--ratio` on the stage is its width over its height. Set it, and the
      object's size, before placing any label. The object is what the eye
      goes to first, and it gets there by the white space round it, not by

@@ -37,10 +37,11 @@ if [[ "${1:-}" == "--self-test" ]]; then
 ATLASSIAN_SITE=https://example.invalid
 atlassian_curl() {
   case "$1" in
-    */1/child/page*) echo '{"results":[{"id":"2","title":"a"},{"id":"3","title":"b\tc"}]}' ;;
-    */2/child/page*) echo '{"results":[{"id":"4","title":"d"}]}' ;;
-    */child/page*)   echo '{"results":[]}' ;;
-    *expand=body.storage) jq -Rs '{body: {storage: {value: .}}}' < "$PWD/body" ;;
+    */1/children\?limit=250) echo '{"results":[{"id":"2","title":"a"}],"_links":{"next":"/wiki/api/v2/pages/1/children?cursor=x"}}' ;;
+    */1/children\?cursor=x) echo '{"results":[{"id":"3","title":"b\tc"}],"_links":{}}' ;;
+    */2/children*) echo '{"results":[{"id":"4","title":"d"}]}' ;;
+    */children*)   echo '{"results":[]}' ;;
+    *body-format=storage) jq -Rs '{body: {storage: {value: .}}}' < "$PWD/body" ;;
   esac
 }
 atlassian_get() {
@@ -62,13 +63,14 @@ STUB
   want_flat='[["2","1"],["3","1"]]'
   want_tree='[["2","1"],["3","1"],["4","2"]]'
   want_bodies='[["2","a",200000],["3","b\tc",200000],["4","d",200000]]'
-  tap_is "one level lists each child beside its parent" "$flat" "$want_flat"
+  tap_is "one level lists each child beside its parent, across every page of the listing" "$flat" "$want_flat"
   tap_is "--recurse lists the children's children" "$tree" "$want_tree"
   tap_is "each body over 128 KiB is inlined, and a tab in a title is kept" \
     "$bodies" "$want_bodies"
   tap_is "a body the site refuses is no answer, never an empty body" \
-    "$(refused '*/3?expand=body.storage' 1 --recurse --with-body)" '75|'
-  tap_is "a listing the site refuses is no answer" "$(refused '*/2/child/page*' 1 --recurse)" '75|'
+    "$(refused '*/3?body-format=storage' 1 --recurse --with-body)" '75|'
+  tap_is "a listing the site refuses is no answer" "$(refused '*/2/children*' 1 --recurse)" '75|'
+  tap_is "a later page of a listing the site refuses is no answer" "$(refused '*cursor=x' 1)" '75|'
   tap_end
 fi
 
@@ -100,15 +102,23 @@ fi
 # shellcheck source=atlassian_lib.sh
 source "$("$PF" --script atlassian_lib.sh)"
 
-BASE="${ATLASSIAN_SITE}/wiki/rest/api/content"
+BASE="${ATLASSIAN_SITE}/wiki/api/v2/pages"
 
 # One JSON object per line for each child of the page. Pages travel between
 # steps as lines on a pipe and are assembled once at the end: a page list or a
 # body passed back to jq as an argument fails past the kernel's 128 KiB cap.
-list_children () {
-  local pid="$1" listing
-  listing=$(atlassian_get "${BASE}/${pid}/child/page?limit=200") || return 75
-  jq -c --arg pid "$pid" '.results[] | {id: .id, title: .title, parent_id: $pid}' <<<"$listing"
+list_children () {  # <page id>
+  local pid="$1" url="${BASE}/$1/children?limit=250" listing
+  while [[ -n "$url" ]]; do
+    listing=$(atlassian_get "$url") || return 75
+    jq -c --arg pid "$pid" '.results[] | {id: .id, title: .title, parent_id: $pid}' <<<"$listing"
+    url=$(next_url "$listing")
+  done
+}
+
+# The site URL of a listing's next page, or nothing on its last.
+next_url() {  # <listing>
+  jq -r --arg site "$ATLASSIAN_SITE" '._links.next // empty | $site + .' <<<"$1"
 }
 
 # Each page line on stdin with its storage body added, or 75 at the first body
@@ -116,7 +126,7 @@ list_children () {
 with_bodies() {
   local page view
   while IFS= read -r page; do
-    view=$(atlassian_get "${BASE}/$(jq -r '.id' <<<"$page")?expand=body.storage") || return 75
+    view=$(atlassian_get "${BASE}/$(jq -r '.id' <<<"$page")?body-format=storage") || return 75
     jq -c --argjson page "$page" '$page + {body: (.body.storage.value // "")}' <<<"$view"
   done
 }

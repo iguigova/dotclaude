@@ -48,18 +48,18 @@ well_formed() {
   "$("$PF" --script confluence_markup_check.sh)" 2>/dev/null
 }
 
+# A reply names only its parent comment, which already belongs to the page.
 payload() {
   jq -n --arg id "$1" --arg v "$2" --arg parent "${3:-}" \
-    '{type:"comment", container:{id:$id, type:"page"},
-      body:{storage:{value:$v, representation:"storage"}}}
-     + if $parent == "" then {} else {ancestors:[{id:$parent}]} end'
+    '{body:{representation:"storage", value:$v}}
+     + if $parent == "" then {pageId:$id} else {parentCommentId:$parent} end'
 }
 
 # An edit sends the next version number; Confluence refuses any other.
 edit_payload() {
   jq -n --arg v "$1" --argjson n "$2" \
-    '{type:"comment", version:{number:($n + 1)},
-      body:{storage:{value:$v, representation:"storage"}}}'
+    '{version:{number:($n + 1)},
+      body:{representation:"storage", value:$v}}'
 }
 
 # gate — refuse a send from a session that has not loaded draft; a dry run sends nothing.
@@ -78,16 +78,16 @@ self_test() {
   tap_run "a mention and a named entity are accepted" well_formed \
     < <(printf '<p><ac:link><ri:user ri:account-id="x" /></ac:link> &mdash;</p>')
   tap_run "the payload names the page and the storage representation" \
-    jq -e '.container.id == "42" and .body.storage.representation == "storage"' \
+    jq -e '.pageId == "42" and .body.representation == "storage"' \
     < <(payload 42 '<p>x</p>')
   tap_run "a top-level comment carries no parent" \
-    jq -e 'has("ancestors") | not' < <(payload 42 '<p>x</p>')
-  tap_run "a reply carries its parent" \
-    jq -e '.ancestors == [{id:"7"}]' < <(payload 42 '<p>x</p>' 7)
+    jq -e 'has("parentCommentId") | not' < <(payload 42 '<p>x</p>')
+  tap_run "a reply carries its parent and no page" \
+    jq -e '.parentCommentId == "7" and (has("pageId") | not)' < <(payload 42 '<p>x</p>' 7)
   tap_fails "a non-numeric parent is refused" \
     "$self" --dry-run --reply-to x 42 < <(printf '<p>x</p>')
-  tap_run "an edit sends the next version, as a comment, with no container" \
-    jq -e '.version.number == 4 and .type == "comment" and (has("container") | not)' \
+  tap_run "an edit sends the next version, with no page" \
+    jq -e '.version.number == 4 and (has("pageId") | not)' \
     < <(edit_payload '<p>x</p>' 3)
   tap_fails "a non-numeric comment id is refused for --edit" \
     "$self" --dry-run --edit x < <(printf '<p>x</p>')
@@ -115,7 +115,7 @@ atlassian_curl() {
   echo '{"id":"9","version":{"number":4},"_links":{"webui":"/c9"}}' > "$o"; printf 200
 }
 atlassian_get() {
-  [[ "${!#}" != */content/404\?* ]] || { echo "atlassian_lib.sh: HTTP 404 for ${!#}" >&2; return 75; }
+  [[ "${!#}" != */footer-comments/404 ]] || { echo "atlassian_lib.sh: HTTP 404 for ${!#}" >&2; return 75; }
   atlassian_curl "$@"
 }
 STUB
@@ -127,7 +127,7 @@ STUB
     "9 v4 https://example.invalid/wiki/c9"
   st=0; err=$(cd "$gate_dir/p" && printf '<p>x</p>' | CLAUDE_CODE_SESSION_ID=ok DRAFT_GATE_DIR="$gate_dir" "$self" --edit 404 2>&1) || st=$?
   tap_is "a comment the site will not show is not edited" "$st $err" \
-    "1 atlassian_lib.sh: HTTP 404 for https://example.invalid/wiki/rest/api/content/404?expand=version
+    "1 atlassian_lib.sh: HTTP 404 for https://example.invalid/wiki/api/v2/footer-comments/404
 Cannot read comment 404"
   rm -rf "$gate_dir"
 }
@@ -156,7 +156,7 @@ if [[ -n "$EDIT" ]]; then
   printf '%s' "$BODY" | well_formed \
     || { echo "Body is not well-formed storage XHTML" >&2; exit 1; }
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "PUT /wiki/rest/api/content/$EDIT"
+    echo "PUT /wiki/api/v2/footer-comments/$EDIT"
     edit_payload "$BODY" 0
     exit 0
   fi
@@ -165,7 +165,7 @@ if [[ -n "$EDIT" ]]; then
   # shellcheck source=atlassian_lib.sh
   source "$("$PF" --script atlassian_lib.sh)"
   BASE="${ATLASSIAN_SITE}/wiki"
-  VERSION="$(atlassian_get "$BASE/rest/api/content/$EDIT?expand=version" \
+  VERSION="$(atlassian_get "$BASE/api/v2/footer-comments/$EDIT" \
     | jq -er '.version.number')" \
     || { echo "Cannot read comment $EDIT" >&2; exit 1; }
   RESPONSE="$(mktemp)"
@@ -173,7 +173,7 @@ if [[ -n "$EDIT" ]]; then
   STATUS="$(atlassian_curl -o "$RESPONSE" -w '%{http_code}' -X PUT \
     -H "Content-Type: application/json" \
     --data "$(edit_payload "$BODY" "$VERSION")" \
-    "$BASE/rest/api/content/$EDIT")"
+    "$BASE/api/v2/footer-comments/$EDIT")"
   echo "HTTP $STATUS" >&2
   [[ "$STATUS" == 200 ]] || { cat "$RESPONSE" >&2; exit 1; }
   jq -r '"\(.id) v\(.version.number) '"$BASE"'\(._links.webui)"' "$RESPONSE"
@@ -212,7 +212,7 @@ trap 'rm -f "$RESPONSE"' EXIT
 STATUS="$(atlassian_curl -o "$RESPONSE" -w '%{http_code}' -X POST \
   -H "Content-Type: application/json" \
   --data "$(payload "$PAGE_ID" "$BODY" "$PARENT")" \
-  "$BASE/rest/api/content")"
+  "$BASE/api/v2/footer-comments")"
 
 echo "HTTP $STATUS" >&2
 [[ "$STATUS" == 200 ]] || { cat "$RESPONSE" >&2; exit 1; }

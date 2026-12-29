@@ -35,7 +35,8 @@ Checks, each printing `ok` or `FAIL <what>`:
   live      the site serves origin/main's brand.css (skipped by --offline)
 
 A file git ignores, such as a project's scratch, is never published, and no
-check reads it.
+check reads it. Nor does one read a skills folder: a template there is no page,
+and its links resolve only where a page made from it lands.
 
 --diff REV also renders every consumer page as committed (the hub at REV,
 every other repo at its HEAD) and as it is in the working trees, in light and
@@ -82,11 +83,11 @@ HUB = "iguigova.github.io"
 SITE = "https://iguigova.github.io/brand.css"
 TEXT = {"--ink", "--muted", "--link", "--good", "--bad"}
 LARGE = {"--title", "--rule", "--line"}
-SURFACE = {"--bg", "--hair", "--band", "--panel", "--mark"}
+SURFACE = {"--bg", "--hair", "--band", "--panel", "--mark", "--paper"}
 RENDERS = 3
 THEME_FLAGS = {"light": [], "dark": ["--force-dark-mode"]}
 PAGES = re.compile(rb"Pages:\s+(\d+)")
-SKIP_DIRS = {"node_modules", "dist", ".git", "test", "coverage"}
+SKIP_DIRS = {"node_modules", "dist", ".git", "test", "coverage", "skills"}
 NO_REPO = "not a git repository"
 REF = re.compile(
     r"""(?:url\(\s*["']?|href=["'])([^"')]*brand\.css)""")
@@ -221,10 +222,11 @@ def builds_copy(repo):
 
 
 def consumers(root):
-    """{repo: [(file, url, resolved)]} for every repo referring to it."""
+    """{repo: [(file, url, resolved)]} for every repo referring to it. A link
+    to a folder is not a repo: its files are read where they are."""
     found = {}
     for repo in sorted(p for p in root.iterdir() if p.is_dir()):
-        if repo.name.startswith("."):
+        if repo.name.startswith(".") or repo.is_symlink():
             continue
         for f in walk(repo):
             for url in REF.findall(styling(f)):
@@ -449,9 +451,9 @@ def prints(links):
 
 
 def repos(root):
-    """Every repo of ROOT but the hub."""
+    """Every repo of ROOT but the hub. A link to a folder is not a repo."""
     return [p for p in sorted(root.iterdir()) if p.is_dir()
-            and p.name != HUB and not p.name.startswith(".")]
+            and not p.is_symlink() and p.name != HUB and not p.name.startswith(".")]
 
 
 def mirror(root, dest):
@@ -703,7 +705,12 @@ def self_test_links(t, root, good):
     (proj / "p.html").write_text('<link rel="stylesheet" href="a.css">')
     (hub / "index.html").write_text('<link href="brand.css">')
     brand = (hub / "brand.css").resolve()
+    (root / "linked").symlink_to(root / "proj")
     found = consumers(root)
+    expect({p.name for p in found} == {HUB, "proj"},
+           "a link to a folder is not read as a repo")
+    expect([p.name for p in repos(root)] == ["proj"],
+           "a link to a folder is not rendered as a repo")
     rep = Report(quiet=True)
     check_imports(root, brand, found, rep)
     check_themes(root, found, rep)
@@ -946,6 +953,9 @@ def self_test_strays(t):
         (root / HUB / "brand.css").write_text(brand)
         (root / "p" / "own.css").write_text("i { font-size: 9px; }")
         (root / "p" / "far.css").write_text("i { font-size: 8px; }")
+        (root / "p" / "skills").mkdir()
+        (root / "p" / "skills" / "t.html").write_text(
+            '<link href="../brand.css"><style>i { color: #654321; }</style>')
         (root / "p" / "a.html").write_text(
             f'<link rel="stylesheet" href="../{HUB}/brand.css">'
             '<link rel="stylesheet" href="own.css">'
@@ -957,7 +967,7 @@ def self_test_strays(t):
         expect(out.getvalue().splitlines()[1:]
                == ["  p/a.html colours: #123456", "  p/own.css sizes: 9px"],
                "the page and the CSS it links are read; prose, an unlinked"
-               " file and a missing one are not")
+               " file, a missing one and a skill's template are not")
 
 
 def self_test_render(t):

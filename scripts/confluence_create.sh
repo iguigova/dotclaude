@@ -59,9 +59,8 @@ page_id_of() {
 payload_of() {
   jq -n --arg title "$1" --arg space "$2" --arg parent "$3" \
     --rawfile body "$4" \
-    '{type: "page", title: $title, space: {key: $space},
-      ancestors: [{id: $parent}],
-      body: {storage: {value: $body, representation: "storage"}}}'
+    '{spaceId: $space, status: "current", title: $title, parentId: $parent,
+      body: {representation: "storage", value: $body}}'
 }
 
 labels_payload_of() {
@@ -90,9 +89,9 @@ self_test() {
 
   payload_of "T" "PA" "123" "$dir/good.html" > "$dir/payload.json"
   tap_run "the payload names its parent, its space and the storage body" \
-    jq -e '.ancestors == [{id: "123"}] and .space.key == "PA"
-           and .body.storage.representation == "storage"
-           and (.body.storage.value | test("&mdash;"))' "$dir/payload.json"
+    jq -e '.parentId == "123" and .spaceId == "PA" and .status == "current"
+           and .body.representation == "storage"
+           and (.body.value | test("&mdash;"))' "$dir/payload.json"
 
   tap_run "each label is sent with the global prefix" \
     jq -e '. == [{prefix: "global", name: "engdocs-serverless-topic"},
@@ -118,13 +117,13 @@ self_test() {
 ATLASSIAN_SITE=https://example.invalid
 atlassian_curl() {
   case "${!#}" in
-    */content/2\?expand=space) echo '{"space":{"key":"SP"}}' ;;
-    */content) echo '{"statusCode":500}' ;;
+    */pages/2) echo '{"spaceId":"SP"}' ;;
+    */pages) echo '{"statusCode":500}' ;;
     *) echo '{}' ;;
   esac
 }
 atlassian_get() {
-  [[ "${!#}" != */content ]] || { echo "atlassian_lib.sh: HTTP 500 for ${!#}" >&2; return 75; }
+  [[ "${!#}" != */pages ]] || { echo "atlassian_lib.sh: HTTP 500 for ${!#}" >&2; return 75; }
   atlassian_curl "$@"
 }
 STUB
@@ -132,7 +131,7 @@ STUB
   tap_is "a session that loaded normative goes on to look up the parent" "$st $err" "1 Parent page 1 not found"
   st=0; err=$(cd "$dir/p" && "$self" --dry-run --parent 2 --title T "$dir/good.html" 2>&1 >/dev/null) || st=$?
   tap_is "a title search the site refuses stops the create, so no page is made twice" "$st $err" \
-    "1 atlassian_lib.sh: HTTP 500 for https://example.invalid/wiki/rest/api/content
+    "1 atlassian_lib.sh: HTTP 500 for https://example.invalid/wiki/api/v2/pages
 Could not check SP for a page titled \"T\""
   local bad
   for bad in "two words" "a:b" ""; do
@@ -190,25 +189,25 @@ PARENT_ID=$(page_id_of "$PARENT")
 source "$("$PF" --script atlassian_lib.sh)"
 BASE="${ATLASSIAN_SITE}/wiki"
 
-PARENT_JSON=$(atlassian_get "${BASE}/rest/api/content/${PARENT_ID}?expand=space") \
+PARENT_JSON=$(atlassian_get "${BASE}/api/v2/pages/${PARENT_ID}") \
   || { echo "Could not read parent page ${PARENT_ID}" >&2; exit 1; }
-SPACE_KEY=$(jq -r '.space.key // empty' <<<"$PARENT_JSON")
-[[ -n "$SPACE_KEY" ]] || { echo "Parent page ${PARENT_ID} not found" >&2; exit 1; }
+SPACE_ID=$(jq -r '.spaceId // empty' <<<"$PARENT_JSON")
+[[ -n "$SPACE_ID" ]] || { echo "Parent page ${PARENT_ID} not found" >&2; exit 1; }
 
-FOUND=$(atlassian_get -G --data-urlencode "spaceKey=${SPACE_KEY}" --data-urlencode "title=${TITLE}" \
-  "${BASE}/rest/api/content") \
-  || { echo "Could not check ${SPACE_KEY} for a page titled \"${TITLE}\"" >&2; exit 1; }
+FOUND=$(atlassian_get -G --data-urlencode "space-id=${SPACE_ID}" --data-urlencode "title=${TITLE}" \
+  "${BASE}/api/v2/pages") \
+  || { echo "Could not check ${SPACE_ID} for a page titled \"${TITLE}\"" >&2; exit 1; }
 EXISTING=$(jq -r '.results[0].id // empty' <<<"$FOUND")
 if [[ -n "$EXISTING" ]]; then
-  echo "A page titled \"${TITLE}\" already exists in ${SPACE_KEY}: ${BASE}/pages/viewpage.action?pageId=${EXISTING}" >&2
+  echo "A page titled \"${TITLE}\" already exists in space ${SPACE_ID}: ${BASE}/pages/viewpage.action?pageId=${EXISTING}" >&2
   exit 1
 fi
 
-payload_of "$TITLE" "$SPACE_KEY" "$PARENT_ID" "$BODY_FILE" > "$PAYLOAD_FILE"
+payload_of "$TITLE" "$SPACE_ID" "$PARENT_ID" "$BODY_FILE" > "$PAYLOAD_FILE"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo "POST /rest/api/content  (space ${SPACE_KEY}, parent ${PARENT_ID})"
-  jq '.body.storage.value |= "<\(length) chars of storage>"' "$PAYLOAD_FILE"
+  echo "POST /api/v2/pages  (space ${SPACE_ID}, parent ${PARENT_ID})"
+  jq '.body.value |= "<\(length) chars of storage>"' "$PAYLOAD_FILE"
   if [[ ${#LABELS[@]} -gt 0 ]]; then
     echo "POST /rest/api/content/<new id>/label"
     labels_payload_of "${LABELS[@]}"
@@ -217,7 +216,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 fi
 
 HTTP_CODE=$(curl -s -o "$RESP_FILE" -w "%{http_code}" \
-  -X POST "${BASE}/rest/api/content" \
+  -X POST "${BASE}/api/v2/pages" \
   -u "${JIRA_USER}:${JIRA_TOKEN}" \
   -H "Content-Type: application/json" \
   -d @"$PAYLOAD_FILE")
@@ -232,6 +231,7 @@ jq -r '"\(.id)\n\(._links.base)\(._links.webui)"' "$RESP_FILE"
 [[ ${#LABELS[@]} -gt 0 ]] || exit 0
 PAGE_ID=$(jq -r '.id' "$RESP_FILE")
 labels_payload_of "${LABELS[@]}" > "$PAYLOAD_FILE"
+# The v2 API reads labels but has no writer for them; the v1 label endpoint does.
 HTTP_CODE=$(curl -s -o "$RESP_FILE" -w "%{http_code}" \
   -X POST "${BASE}/rest/api/content/${PAGE_ID}/label" \
   -u "${JIRA_USER}:${JIRA_TOKEN}" \

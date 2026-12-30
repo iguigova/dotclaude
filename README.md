@@ -27,7 +27,7 @@ This repo mirrors `~/.claude`.
 | `shell/`, `keybindings.json` | The shell functions `~/.bashrc` sources, and the key bindings. |
 | `skill_triggers.json` | The prompts that say when each skill should fire. |
 | `plugin/`, `.claude-plugin/` | [Two of the gates](plugin/README.md) as a Claude Code plugin, and the marketplace file that lists it. The export adds the scripts it runs. |
-| `pages/` | One part drawn at a time, such as [`gh_pr_structure.py` in C4](https://iguigova.github.io/dotclaude/pages/gh_pr_structure.c4.html). Its line numbers and quotes come from the code. |
+| `pages/` | Drawings, one a page: [`gh_pr_structure.py` in C4](https://iguigova.github.io/dotclaude/pages/gh_pr_structure.c4.html), whose line numbers and quotes come from the code, and [a software factory that can go back](https://iguigova.github.io/dotclaude/pages/software_factory.html), the loop `/ticket` takes its check after shipping from. |
 
 The look of my pages and documents is one file, the way the credo is:
 [`brand.css`](https://github.com/iguigova/iguigova.github.io/blob/main/brand.css),

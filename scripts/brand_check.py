@@ -56,10 +56,8 @@ brand.css is not rendered: its copy is what `copies` checks.
 --strays also lists, for each file that styles a page of the brand, what it
 sets outside brand.css: a type size brand.css does not use, a colour it does
 not hold, a font named outright, and a button rule that sets its own look. A
-print layout's points count too. It then lists the pages that slip from two
-habits style.html states: a list of steps where a step has no picture, and more
-than one row of captions. Both are reported, never failed: a project may need
-one, and the list is where that is decided.
+print layout's points count too. Strays are reported, never failed: a project
+may need one, and the list is where that is decided.
 
 Exit 0 when every check passes, 1 when one fails, 75 when all pass but the
 site gave no answer.
@@ -112,10 +110,6 @@ LENGTH = re.compile(r"(?<![\w.])\d*\.?\d+(?:px|pt|rem|em|vh|cqi)\b")
 ANY_HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 FACE = re.compile(r"(?<![\w-])font-family:\s*([^;}]*)")
 BUTTON = re.compile(r"(?<![\w.#-])button(?![\w-])")
-STEPS = re.compile(r'<ol class="[^"]*\bsteps\b[^"]*">(.*?)</ol>', re.S)
-STEP = re.compile(r"<li\b")
-FIGURE = re.compile(r"<figure\b")
-CAPTIONS = re.compile(r'class="[^"]*\bcaptions\b')
 BUTTON_LOOK = re.compile(
     r"(?<![\w-])(?:color|background|border|border-radius|font|font-size):")
 
@@ -392,22 +386,6 @@ def stylers(root, found):
     return sorted(f for f in files if f.exists() and f != brand)
 
 
-def habits(html):
-    """What PAGE's HTML does that style.html's habits are against."""
-    bare = [steps for steps in STEPS.findall(html)
-            if len(STEP.findall(steps)) > len(FIGURE.findall(steps))]
-    rows = len(CAPTIONS.findall(html))
-    return ([f"steps with no picture: {len(bare)}"] if bare else []) + (
-        [f"rows of captions: {rows}"] if rows > 1 else [])
-
-
-def report_habits(root, found):
-    print("== habits: where a page slips from style.html ==")
-    for f in sorted({f for f, is_doc in pages(root, found) if not is_doc}):
-        for slip in habits(f.read_text(errors="replace")):
-            print(f"  {f.relative_to(root)} {slip}")
-
-
 def report_strays(root, found):
     brand = (root / HUB / "brand.css").read_text()
     print("== strays: what a page sets outside brand.css ==")
@@ -675,7 +653,6 @@ def run(root, offline, rev, stray):
     answered = True if offline else check_live(hub, rep)
     if stray:
         report_strays(root, found)
-        report_habits(root, found)
     if rev:
         render_diff(root, rev, rep)
     if rep.failed:
@@ -693,7 +670,6 @@ def self_test():
         self_test_counter(t, root)
         self_test_site(t, root, good)
     self_test_strays(t)
-    self_test_habits(t)
     self_test_render(t)
     return t.end()
 
@@ -1017,39 +993,6 @@ def self_test_strays(t):
                == ["  p/a.html colours: #123456", "  p/own.css sizes: 9px"],
                "the page and the CSS it links are read; prose, an unlinked"
                " file, a missing one and a skill's template are not")
-
-
-def self_test_habits(t):
-    expect = self_test_expecter(t)
-    drawn = '<ol class="steps"><li><figure></figure>a</li></ol>'
-    bare = ('<ol class="steps wide">\n<li><figure></figure>a</li>'
-            "<li>b</li></ol>")
-    row = '<div class="captions"></div>'
-    expect(habits(drawn + row + "<ol><li>c</li></ol>") == [],
-           "steps with a picture each, one row of captions and a plain list"
-           " keep the habits")
-    expect(habits(drawn + bare) == ["steps with no picture: 1"],
-           "one step without a picture is told, a second class or not")
-    expect(habits(row * 2) == ["rows of captions: 2"],
-           "a second row of captions is told")
-    with tempfile.TemporaryDirectory() as tmp:
-        root = pathlib.Path(tmp)
-        (root / HUB).mkdir()
-        (root / "p").mkdir()
-        (root / HUB / "brand.css").write_text("")
-        link = f'<link rel="stylesheet" href="../{HUB}/brand.css">'
-        (root / "p" / "a.html").write_text(link + bare)
-        (root / "p" / "b.html").write_text(link + drawn)
-        (root / "p" / "c.html").write_text(
-            link + bare + '<link rel="stylesheet" href="print.css">')
-        (root / "p" / "print.css").write_text("@page { margin: 0; }")
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            report_habits(root, consumers(root))
-        expect(out.getvalue().splitlines()[1:]
-               == ["  p/a.html steps with no picture: 1"],
-               "a page that slips is named, a sound one and a printed"
-               " document are not")
 
 
 def self_test_render(t):

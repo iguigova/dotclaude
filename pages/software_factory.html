@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A software factory that can go back</title>
+<meta name="description" content="A loop in which agents build software and people decide, redrawn from a slide by Warp with return paths, a retry limit, a rollback, checks sized by risk and an independent verifier.">
+<link rel="stylesheet" href="../../brand.css">
+<script src="../../brand.js"></script>
+<script src="../../analytics.js"></script>
+<style>
+  .loop { display: block; width: 100%; min-width: 820px; height: auto; color: var(--ink); font-family: var(--head); }
+</style>
+</head>
+<body>
+<div class="wrap spread">
+<header><div>
+<h1>A software factory that can go back</h1>
+<p class="tag">Agents do the work and people decide, and anything that fails a check returns to the stage that can fix it.</p>
+</div></header>
+<main>
+<section class="stage" aria-label="The loop">
+<figure>
+<div class="scroll" tabindex="0" role="region" aria-label="Diagram, scrolls sideways on a small screen">
+<svg class="loop" viewBox="0 48 960 486" role="img" aria-label="A loop. A new idea or bug goes to Triage, then a person sets the risk. Low risk skips to Implement; other work goes through Spec and a spec review. Implement leads to Verify, by an independent agent, then a code review, which low risk skips, then a product review, Ship and Monitor. Monitor opens new issues at Triage or rolls back a bad release. Rejected specs return to Spec, failed verification and code changes return to Implement, a wrong result returns to Spec. After a third failed try a person decides, and the risk is set again.">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+</defs>
+<g fill="none" stroke="currentColor" stroke-width="2.4">
+<path marker-end="url(#a)" d="M138 150H180"/><path marker-end="url(#a)" d="M298 150H340"/><path marker-end="url(#a)" d="M458 150H500"/><path marker-end="url(#a)" d="M618 150H660"/><path marker-end="url(#a)" d="M778 150H820"/>
+<path marker-end="url(#a)" d="M915 178V400"/>
+<path marker-end="url(#a)" d="M822 430H780"/><path marker-end="url(#a)" d="M662 430H620"/><path marker-end="url(#a)" d="M502 430H460"/><path marker-end="url(#a)" d="M342 430H300"/>
+<path marker-end="url(#a)" d="M240 402V180"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.4">
+<path marker-end="url(#a)" d="M400 122V78H880V120"/>
+<path marker-end="url(#a)" d="M880 458V502H560V460"/>
+<path marker-end="url(#a)" d="M720 178V215H585V180"/>
+<path marker-end="url(#a)" d="M865 402V180"/>
+<path marker-end="url(#a)" d="M720 402V340H835V180"/>
+<path marker-end="url(#a)" d="M545 402V180"/>
+<path marker-end="url(#a)" d="M240 458V502H400V460"/>
+</g>
+<g fill="none" stroke-width="1.6" style="stroke:var(--link)" stroke-dasharray="5 4">
+<path marker-end="url(#a)" d="M865 270H476"/><path d="M650 215V270"/><path marker-end="url(#a)" d="M400 242V180"/>
+</g>
+<g style="fill:var(--link)"><circle cx="865" cy="270" r="4"/><circle cx="835" cy="270" r="4"/><circle cx="650" cy="215" r="4"/><circle cx="545" cy="270" r="4"/></g>
+<g style="fill:var(--bg)" stroke="currentColor" stroke-width="1.6">
+<rect x="182" y="122" width="116" height="56" rx="3"/><rect x="502" y="122" width="116" height="56" rx="3"/><rect x="822" y="122" width="116" height="56" rx="3"/>
+<rect x="822" y="402" width="116" height="56" rx="3"/><rect x="342" y="402" width="116" height="56" rx="3"/><rect x="182" y="402" width="116" height="56" rx="3"/>
+</g>
+<g style="fill:var(--bg);stroke:var(--link)" stroke-width="1.8" stroke-dasharray="5 4">
+<rect x="22" y="122" width="116" height="56" rx="3"/><rect x="342" y="122" width="116" height="56" rx="3"/><rect x="662" y="122" width="116" height="56" rx="3"/>
+<rect x="662" y="402" width="116" height="56" rx="3"/><rect x="502" y="402" width="116" height="56" rx="3"/><rect x="326" y="242" width="148" height="56" rx="3"/>
+</g>
+<g fill="currentColor" font-size="16" text-anchor="middle">
+<text x="240" y="156">Triage</text><text x="560" y="156">Spec</text><text x="880" y="156">Implement</text>
+<text x="880" y="426">Verify</text><text x="880" y="445" font-size="12.5">independent agent</text>
+<text x="400" y="436">Ship</text><text x="240" y="436">Monitor</text>
+</g>
+<g style="fill:var(--link)" font-size="15" text-anchor="middle">
+<text x="80" y="146">New idea</text><text x="80" y="165">or bug</text>
+<text x="400" y="156">Set the risk</text>
+<text x="720" y="146">Review</text><text x="720" y="165">the spec</text>
+<text x="720" y="426">Review</text><text x="720" y="445">the code</text>
+<text x="560" y="426">Review</text><text x="560" y="445">the product</text>
+<text x="400" y="266">Stuck: a person</text><text x="400" y="285">decides</text>
+<text x="745" y="262" font-size="13">third failed try</text>
+</g>
+<g fill="currentColor" font-size="13">
+<text x="640" y="70" text-anchor="middle">low risk: skip the spec</text>
+<text x="720" y="522" text-anchor="middle">low risk: skip the code review</text>
+<text x="320" y="522" text-anchor="middle">bad release: roll back</text>
+<text x="652" y="207" text-anchor="middle">rejected</text>
+<text x="858" y="380" text-anchor="end">fails</text>
+<text x="728" y="332">changes asked</text>
+<text x="537" y="350" text-anchor="end">wrong result</text>
+<text x="232" y="295" text-anchor="end">new issue</text>
+</g>
+</svg>
+</div>
+<figcaption>Three tries is a guess at a sensible limit, with no data behind the number.</figcaption>
+</figure>
+</section>
+
+<div class="support">
+<section><h2>How to read it</h2>
+<p>Agents work in the solid boxes, and people decide in the dashed orange ones. Thick lines are the main route, clockwise. Thin lines are the shortcuts and returns.</p>
+<p>I redrew it from a slide by Warp, “A cloud software factory”, which shows the same work as a ring.</p></section>
+</div>
+
+<section><h2>What changed from the original</h2>
+<div class="captions">
+<div><h3>Work can go back</h3><p>The ring on Warp’s slide only runs forward. Here each check has a return path and a bad release is rolled back. After a third failed try, the work stops until a person decides what to do with it.</p></div>
+<div><h3>Verify comes before code review</h3><p>On the slide, people review the code before anyone has checked that it works. If the verifier runs first, the reviewer gets its test results and screenshots along with the code.</p></div>
+<div><h3>Risk sets the checks</h3><p>A person sets the risk after triage, and low-risk work skips the spec and the code review. Every change is still verified, and someone still tries the product before it ships.</p></div>
+<div><h3>The verifier is independent</h3><p>The code is verified by a second agent, ideally on a different kind of model. Some of its checks are hidden from the agent that wrote the code. The slide doesn’t say who verifies.</p></div>
+</div>
+</section>
+
+<section><h2>What this repo takes from it</h2>
+<p>I took one thing from it, the check after shipping. Before a ticket closes, my <a href="https://github.com/iguigova/dotclaude/blob/main/skills/ticket/SKILL.md"><code>/ticket</code> skill</a> checks that its change is deployed, has run and had its effect (line <span data-file="skills/ticket/SKILL.md" data-at="Hold the ticket's own change">72</span>). If the effect isn’t there, the ticket goes back to the start. The rest of the loop is a drawing, and I haven’t built it.</p>
+</section>
+
+<section><h2>Where it comes from</h2>
+<p>This is an independent redraw, not made by Warp. The slide is from Zach Lloyd’s talk <a href="https://ai.engineer/talks/tUPPVhBBcoM-software-engineering-is-becoming-factory">Software Engineering Is Becoming Factory Engineering</a>, which also says that easy work can skip the spec. Warp’s <a href="https://www.warp.dev/blog/a-guide-to-cloud-software-factories-for-engineering-leaders">guide for engineering leaders</a> already verifies before human review and mentions going back. The idea of hiding some checks from the builder comes from <a href="https://factory.strongdm.ai/">StrongDM</a>.</p>
+</section>
+</main>
+<footer><div class="line"><a href="../">dotclaude</a> · <a href="https://iguigova.github.io/">Ilka Guigova</a></div><div class="band"></div></footer>
+</div>
+</body>
+</html>

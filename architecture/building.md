@@ -221,7 +221,7 @@ map's health table lists the pairs of parts that call each other both ways.
 | A fact about one project | A memory fact in that project |
 | A policy that holds every turn | `CLAUDE.md` |
 | The method | The skill |
-| A part drawn for a reader | A page in `pages/`, published with the export |
+| A part, or an idea one is built on, drawn for a reader | A page in `pages/`, published with the export and linked from `README.md` |
 | The scripts as one system | The map: `scripts/script_map.py --out` draws it from the code and `architecture/model.json` each time the site is built |
 
 A page quotes no line number or `--help` block by hand: each is an element

@@ -162,4 +162,5 @@ skill or script that does it. `jira_progress.sh` posts each progress
 comment the ticket's story needs, once `draft_gate.py` has seen the writing
 skill loaded, through `jira_comment.sh`, and moves the ticket with
 `jira_transition.sh`. `ticket_prs.py` says where the ticket's code stands
-on GitHub.
+on GitHub. The check that closes a ticket after its change ships comes from
+[a software factory that can go back](../pages/software_factory.html).

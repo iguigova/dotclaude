@@ -11,9 +11,9 @@ explanation and the text supports it.
 
 ## The method
 
-Read the `#method` section of `~/src/oceanhue/iguigova.github.io/style.html`
-before step 1: it is the one statement of how a page explains, with its
-layers of text. The template is a start, never a formula.
+Read `~/src/oceanhue/iguigova.github.io/style.html` from its `#method` section
+to the end of `#gallery` before step 1: it is the one statement of how a page
+explains, with its layers of text and the part that answers each question. The template is a start, never a formula.
 
 ## Steps
 

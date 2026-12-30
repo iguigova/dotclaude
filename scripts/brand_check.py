@@ -15,9 +15,10 @@ Checks, each printing `ok` or `FAIL <what>`:
 
   link      ROOT/brand.css, ROOT/brand.js and ROOT/analytics.js are symlinks
             to the hub's files
-  contrast  every colour token meets its WCAG AA ratio against --bg in both
-            themes: text 4.5:1, large titles and rules 3:1; a colour token
-            this script has no role for fails, so none goes unchecked
+  contrast  every colour token meets its WCAG AA ratio in both themes, on
+            --bg and --panel, and --ink on --mark: text 4.5:1, large
+            titles and rules 3:1; a colour token this script has no role
+            for fails, so none goes unchecked
   imports   every reference to brand.css in a repo's CSS or HTML resolves
             to the hub's file, or sits in a repo whose build copies
             ../brand.css (boca)
@@ -55,8 +56,10 @@ brand.css is not rendered: its copy is what `copies` checks.
 --strays also lists, for each file that styles a page of the brand, what it
 sets outside brand.css: a type size brand.css does not use, a colour it does
 not hold, a font named outright, and a button rule that sets its own look. A
-print layout's points count too. Strays are reported, never failed: a project
-may need one, and the list is where that is decided.
+print layout's points count too. It then lists the pages that slip from two
+habits style.html states: a list of steps where a step has no picture, and more
+than one row of captions. Both are reported, never failed: a project may need
+one, and the list is where that is decided.
 
 Exit 0 when every check passes, 1 when one fails, 75 when all pass but the
 site gave no answer.
@@ -84,6 +87,8 @@ SITE = "https://iguigova.github.io/brand.css"
 TEXT = {"--ink", "--muted", "--link", "--good", "--bad"}
 LARGE = {"--title", "--rule", "--line"}
 SURFACE = {"--bg", "--hair", "--band", "--panel", "--mark", "--paper"}
+# The grounds text stands on, with what stands there.
+GROUNDS = {"--bg": TEXT | LARGE, "--panel": TEXT | LARGE, "--mark": {"--ink"}}
 RENDERS = 3
 THEME_FLAGS = {"light": [], "dark": ["--force-dark-mode"]}
 PAGES = re.compile(rb"Pages:\s+(\d+)")
@@ -107,6 +112,10 @@ LENGTH = re.compile(r"(?<![\w.])\d*\.?\d+(?:px|pt|rem|em|vh|cqi)\b")
 ANY_HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 FACE = re.compile(r"(?<![\w-])font-family:\s*([^;}]*)")
 BUTTON = re.compile(r"(?<![\w.#-])button(?![\w-])")
+STEPS = re.compile(r'<ol class="[^"]*\bsteps\b[^"]*">(.*?)</ol>', re.S)
+STEP = re.compile(r"<li\b")
+FIGURE = re.compile(r"<figure\b")
+CAPTIONS = re.compile(r'class="[^"]*\bcaptions\b')
 BUTTON_LOOK = re.compile(
     r"(?<![\w-])(?:color|background|border|border-radius|font|font-size):")
 
@@ -149,6 +158,27 @@ def tokens(css):
     return out
 
 
+def check_ground(name, pair, ground, need, rep):
+    """NAME's colours on GROUND's, in each theme."""
+    for theme, col, bg in zip(("light", "dark"), pair, ground):
+        r = ratio(col, bg)
+        if r < need:
+            rep.fail(f"contrast: {name} {theme} {col} is {r:.2f}:1"
+                     f" on {bg}, needs {need}:1")
+
+
+def check_role(name, pair, toks, rep):
+    """NAME on each ground its role puts it on."""
+    need = 4.5 if name in TEXT else 3.0 if name in LARGE else None
+    if need is None:
+        rep.fail(f"contrast: {name} has no role here (text, large or"
+                 " surface); add it to brand_check.py")
+        return
+    for ground, standing in GROUNDS.items():
+        if name in standing and ground in toks:
+            check_ground(name, pair, toks[ground], need, rep)
+
+
 def check_contrast(css, rep):
     before = rep.failed
     rep.failed = False
@@ -157,18 +187,8 @@ def check_contrast(css, rep):
         rep.fail("contrast: brand.css has no --bg colour token")
         return
     for name, pair in toks.items():
-        if name in SURFACE:
-            continue
-        need = 4.5 if name in TEXT else 3.0 if name in LARGE else None
-        if need is None:
-            rep.fail(f"contrast: {name} has no role here (text, large or"
-                     " surface); add it to brand_check.py")
-            continue
-        for theme, col, bg in zip(("light", "dark"), pair, toks["--bg"]):
-            r = ratio(col, bg)
-            if r < need:
-                rep.fail(f"contrast: {name} {theme} {col} is {r:.2f}:1"
-                         f" on {bg}, needs {need}:1")
+        if name not in SURFACE:
+            check_role(name, pair, toks, rep)
     if not rep.failed:
         rep.ok(f"contrast: {len(toks)} colour tokens pass in both themes")
     rep.failed |= before
@@ -370,6 +390,22 @@ def stylers(root, found):
         files |= {resolve(root, page, u)
                   for u in LINK.findall(page.read_text(errors="replace"))}
     return sorted(f for f in files if f.exists() and f != brand)
+
+
+def habits(html):
+    """What PAGE's HTML does that style.html's habits are against."""
+    bare = [steps for steps in STEPS.findall(html)
+            if len(STEP.findall(steps)) > len(FIGURE.findall(steps))]
+    rows = len(CAPTIONS.findall(html))
+    return ([f"steps with no picture: {len(bare)}"] if bare else []) + (
+        [f"rows of captions: {rows}"] if rows > 1 else [])
+
+
+def report_habits(root, found):
+    print("== habits: where a page slips from style.html ==")
+    for f in sorted({f for f, is_doc in pages(root, found) if not is_doc}):
+        for slip in habits(f.read_text(errors="replace")):
+            print(f"  {f.relative_to(root)} {slip}")
 
 
 def report_strays(root, found):
@@ -639,6 +675,7 @@ def run(root, offline, rev, stray):
     answered = True if offline else check_live(hub, rep)
     if stray:
         report_strays(root, found)
+        report_habits(root, found)
     if rev:
         render_diff(root, rev, rep)
     if rep.failed:
@@ -656,6 +693,7 @@ def self_test():
         self_test_counter(t, root)
         self_test_site(t, root, good)
     self_test_strays(t)
+    self_test_habits(t)
     self_test_render(t)
     return t.end()
 
@@ -684,6 +722,17 @@ def self_test_palette(t):
     rep = Report(quiet=True)
     check_contrast(good.replace("--hair", "--new"), rep)
     expect(rep.failed, "a colour token with no role fails")
+    rep = Report(quiet=True)
+    check_contrast(good.replace("--hair: #cccccc", "--panel: #dddddd"), rep)
+    expect(rep.failed, "a text colour that passes on the page and fails on a"
+           " panel fails")
+    rep = Report(quiet=True)
+    check_contrast(good.replace("--hair: #cccccc", "--mark: #999999"), rep)
+    expect(rep.failed, "--ink that cannot be read on --mark fails")
+    rep = Report(quiet=True)
+    grey, white = ("#666666",) * 2, ("#ffffff",) * 2
+    check_ground("--ink", grey, white, ratio(grey[0], white[0]), rep)
+    expect(not rep.failed, "a colour exactly at its ratio passes")
     expect(f"{ratio('#cc6633', '#ffffff'):.2f}" == "3.81",
            "ratio matches the published 3.81:1 for the title")
     return good
@@ -968,6 +1017,39 @@ def self_test_strays(t):
                == ["  p/a.html colours: #123456", "  p/own.css sizes: 9px"],
                "the page and the CSS it links are read; prose, an unlinked"
                " file, a missing one and a skill's template are not")
+
+
+def self_test_habits(t):
+    expect = self_test_expecter(t)
+    drawn = '<ol class="steps"><li><figure></figure>a</li></ol>'
+    bare = ('<ol class="steps wide">\n<li><figure></figure>a</li>'
+            "<li>b</li></ol>")
+    row = '<div class="captions"></div>'
+    expect(habits(drawn + row + "<ol><li>c</li></ol>") == [],
+           "steps with a picture each, one row of captions and a plain list"
+           " keep the habits")
+    expect(habits(drawn + bare) == ["steps with no picture: 1"],
+           "one step without a picture is told, a second class or not")
+    expect(habits(row * 2) == ["rows of captions: 2"],
+           "a second row of captions is told")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / HUB).mkdir()
+        (root / "p").mkdir()
+        (root / HUB / "brand.css").write_text("")
+        link = f'<link rel="stylesheet" href="../{HUB}/brand.css">'
+        (root / "p" / "a.html").write_text(link + bare)
+        (root / "p" / "b.html").write_text(link + drawn)
+        (root / "p" / "c.html").write_text(
+            link + bare + '<link rel="stylesheet" href="print.css">')
+        (root / "p" / "print.css").write_text("@page { margin: 0; }")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            report_habits(root, consumers(root))
+        expect(out.getvalue().splitlines()[1:]
+               == ["  p/a.html steps with no picture: 1"],
+               "a page that slips is named, a sound one and a printed"
+               " document are not")
 
 
 def self_test_render(t):

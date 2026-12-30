@@ -69,6 +69,7 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 
 The cycle ends when nothing it created is left without an owner.
 
+- Hold the ticket's own change to §1's rule for a change found shipped: deployed, its path run since, its effect measured. A check that cannot run yet is work still owed; an effect that is not there returns the ticket to §1.
 - Place every open note on the ticket: `/notes <KEY>`. Work still owed, a check due on a later date among it, becomes a ticket through `jira_create.sh`, with the date in it.
 - Restore the shared state the cycle changed, such as a staging row or a flag, from its saved before-state, and say so on the ticket. State kept on purpose is named in a ticket comment, with the reason.
 - Make the description match what shipped, each decision as the code implements it: `jira_description.sh`.

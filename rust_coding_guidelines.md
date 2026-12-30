@@ -84,6 +84,7 @@ impl Port {
         }
     }
 
+    /// The port number, never zero.
     pub const fn get(self) -> u16 {
         self.0
     }
@@ -149,6 +150,7 @@ pub fn first(frame: &Frame) -> u8 {
 - **Messages are lowercase, with no trailing punctuation.** std: "Error messages are typically concise lowercase sentences without trailing punctuation." The type isn't named `Error` inside a module called `error` (Clippy's `error_impl_error`).
 
 ```rust
+/// Why a config could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("cannot read the config at {path}")]
@@ -165,6 +167,12 @@ pub enum ConfigError {
     },
 }
 
+/// Loads the config at `path`.
+///
+/// # Errors
+///
+/// [`ConfigError::Read`] when the file cannot be read, and
+/// [`ConfigError::Parse`] when it is not valid TOML.
 pub fn load(path: &Path) -> Result<Config, ConfigError> {
     let text = fs::read_to_string(path).map_err(|source| ConfigError::Read {
         path: path.to_owned(),
@@ -207,7 +215,7 @@ It keeps the happy path at the left margin, as `coding_guidelines.md` → **Nest
 
 - **Constructors are associated functions**, `new` first, `with_…` or `from_…` for the others (C-CTOR). Past three or four optional fields, a builder (C-BUILDER).
 - **Conversions are trait impls.** `From` for an infallible one, `TryFrom` for a fallible one, `FromStr` for parsing text, `AsRef` for a cheap borrow. Never `From` that can panic (Clippy's `fallible_impl_from`).
-- **Generic over a trait when callers have several types; concrete otherwise.** `fn read(path: impl AsRef<Path>)` earns its generic; a generic with one caller is the premature abstraction `python_coding_guidelines.md` and every other guide warn about.
+- **Generic over a trait when callers have several types; concrete otherwise.** `fn read(path: impl AsRef<Path>)` earns its generic; a generic with one caller is an abstraction before its third use (`coding_guidelines.md` → **Two Bars, Not One**).
 - **A trait has the fewest methods its users need.** One that grows to match one implementation is that implementation's interface, not an abstraction.
 - **`#[must_use]`** goes on a function whose value is the point of calling it, such as a builder method or a pure computation. Clippy's `must_use_candidate` finds them.
 - **Too many arguments is a missing type.** Clippy's `too_many_arguments` fires past seven, its default threshold. Group the arguments that travel together into a struct, rather than raising the threshold.
@@ -373,11 +381,8 @@ wildcard_imports = "deny"
 `#[allow(…)]` silences a lint forever, even after the code that needed it is gone. `#[expect(…)]` does the same, and "if the expectation is unfulfilled", `unfulfilled_lint_expectations` fires, so a stale suppression is found. Clippy's `allow_attributes` turns every `allow` into an `expect`, and `allow_attributes_without_reason` requires the reason.
 
 ```rust
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "the length is checked against u16::MAX above"
-)]
-let len = bytes.len() as u16;
+#[expect(clippy::expect_used, reason = "the pattern is a literal, and a test compiles it")]
+static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+").expect("a valid pattern"));
 ```
 
 A suppression is the last resort: `coding_guidelines.md` → **Verification** says never to loosen a check to pass it. Fix the code first.
@@ -420,7 +425,7 @@ These are the Cargo mechanics of `coding_guidelines.md` → **Security** ("Depen
 
 - **Measure release builds.** A debug build can be many times slower and tells nothing about production. Benchmark with `criterion`, profile with `cargo flamegraph` or `perf`, and compare on the same input before and after.
 - **Allocation is usually the cost.** `Vec::with_capacity` when the size is known, `&str` over `String` in arguments, iterators over collecting into a `Vec` only to iterate again (Clippy's `needless_collect`), and `write!` into one `String` over `format!` in a loop (Clippy's `format_push_string`).
-- **Clippy's `perf` group is part of `clippy::all`**, so those findings already fail the build.
+- **Clippy's `perf` group is part of `clippy::all`**, so its findings already fail the build. `needless_collect` and `format_push_string` are outside it, and fire only once they are named in the table.
 
 ---
 

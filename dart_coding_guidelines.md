@@ -13,7 +13,7 @@ This guide holds only what is specific to Dart and Flutter. The universal rules 
 
 "Each package has a default language version equal to the **lower bound** of the SDK constraint in the `<package>/pubspec.yaml` file." A package that declares `sdk: ">=3.0.0 <4.0.0"` is at **language version 3.0**, even when it compiles with Dart 3.9.
 
-At 3.0 a package has patterns, records, class modifiers, switch expressions and if-case. These later features are not available until the lower bound is raised:
+Language 3.0 brought patterns, records, class modifiers, switch expressions and if-case. Each later feature needs a lower bound at its version; [Language evolution](https://dart.dev/resources/language/evolution) lists the ones after these:
 
 | Feature | Language version |
 |---|---|
@@ -107,7 +107,7 @@ Types are non-nullable by default. Make a type nullable only when absence is a r
 - `!` "always throws if the value is `null`." Every `!` is a runtime assertion. Prefer a null check that promotes the value, or a pattern.
 - `late` means "enforce this variable's constraints at runtime instead of at compile time." AVOID `late` when you need to check whether it was initialised. DON'T use `late` where a constructor initialiser list will do.
 - DON'T initialise a variable to `null` explicitly, and DON'T write `= null` as a default value.
-- Local variables promote after a null check. Public fields and non-final fields don't. At language 3.0, private final fields don't promote either (that needs 3.2), so copy the field into a local first.
+- Local variables promote after a null check. Public fields and non-final fields don't. Private final fields promote from language 3.2. Where a field does not promote, copy it into a local first.
 
 ```dart
 // Good: copy into a local, then promote
@@ -142,7 +142,7 @@ A nullable value that hides a missing input behind a default is a failure-handli
 - DON'T write `new`. DON'T write `const` where the context is already constant.
 - AVOID defining custom `==` for mutable classes. If you override `==`, DO override `hashCode`.
 
-`flutter_lints` enforces the const rules: `prefer_const_constructors`, `prefer_const_constructors_in_immutables`, `prefer_const_declarations` and `prefer_const_literals_to_create_immutables`. `use_super_parameters` joined the recommended set in `lints` 3.0.0 ([flutter_lints changelog](https://pub.dev/packages/flutter_lints/changelog)).
+`flutter_lints` enforces `prefer_const_constructors_in_immutables`. The other const rules, `prefer_const_constructors`, `prefer_const_declarations` and `prefer_const_literals_to_create_immutables`, left it in 5.0.0, so [analysis_options.yaml](#analysis_optionsyaml) turns them on. `use_super_parameters` joined the recommended set in `lints` 3.0.0 ([flutter_lints changelog](https://pub.dev/packages/flutter_lints/changelog)).
 
 ```dart
 // Good
@@ -157,7 +157,7 @@ const PermitPlateBadge({Key? key, required this.plate}) : super(key: key);
 ```
 
 ```dart
-// Good
+// Good: in a State, which is a composition root
 late final PermitsStore _permitsStore = getIt<PermitsStore>();
 final AuthStore _authStore = getIt<AuthStore>();
 
@@ -236,6 +236,7 @@ PermitModel? get activePermit {
 - Every `Future` is awaited, returned, or wrapped in `unawaited(...)` from `dart:async`, which marks a deliberate fire-and-forget. `unawaited_futures` flags this inside `async` bodies and `discarded_futures` flags it inside synchronous ones. Neither is in `flutter_lints`, so `<package>/analysis_options.yaml` enables them (see [Tooling](#tooling)).
 - Run independent work concurrently with `Future.wait`.
 - AVOID `Completer` in production code. It belongs in tests, where it holds a future open on purpose.
+- `unawaited` only marks the intent. An error in that future is still unhandled, so the method it calls catches its own.
 - CONSIDER higher-order methods (`map`, `where`, `asyncMap`) to transform a `Stream`.
 - DON'T use a `BuildContext` across an `await`. After the gap, check `mounted` in a `State`, or `context.mounted` for any other context.
 
@@ -247,7 +248,7 @@ void initState() {
   unawaited(_loadData());
 }
 
-// Bad: a dropped future, and any error it raises is unhandled
+// Bad: nothing says whether the future was dropped on purpose
 @override
 void initState() {
   super.initState();
@@ -281,11 +282,12 @@ What an error must be is governed by `coding_guidelines.md` → **Failure**. The
 - Put cleanup in `finally`. It runs whether or not anything was thrown.
 
 ```dart
-// Good: the expected failure is named, and the store still says what happened
+// Good: the expected failure is named, and a failed load leaves the list as it was
 try {
+  final loaded = await _permitsRepo.getPermits(userId);
   permits
     ..clear()
-    ..addAll(await _permitsRepo.getPermits(userId));
+    ..addAll(loaded);
 } on DioException catch (e, stack) {
   developer.log('Loading permits failed', name: 'PermitsStore', error: e, stackTrace: stack);
   errorStore.errorMessage = DioErrorUtil.handleError(e);
@@ -417,7 +419,7 @@ Future<String?> startPermitPayment(String userId, String permitId) async { ... }
 
 Mock with `mocktail`, which needs no code generation.
 
-- A mock is `class MockDio extends Mock implements Dio {}`.
+- A mock is `class MockPermitsRepo extends Mock implements PermitsRepo {}`.
 - Stub with `when(() => ...)`. Use `thenAnswer((_) async => ...)` for anything returning a `Future`. An unstubbed method returns `null`, which throws a `TypeError` for a non-nullable `Future`.
 - `verify(() => ...).called(n)` asserts an interaction that is itself the behaviour, such as a reload. Prefer asserting on the store's resulting state.
 - Matching a custom type with `any()` needs `registerFallbackValue` once per type, in `setUpAll`.
@@ -427,20 +429,17 @@ Mock with `mocktail`, which needs no code generation.
 ```dart
 // Good
 setUp(() {
-  dio = MockDio();
-  getIt.registerSingleton<Dio>(dio);
-  store = PermitsStore();
+  permitsRepo = MockPermitsRepo();
+  store = PermitsStore(permitsRepo);
 });
 
-tearDown(() => getIt.reset());
-
 test('returns the checkout link and marks the permit while it waits', () async {
-  final response = Completer<Response<dynamic>>();
-  when(() => dio.post(linkPath)).thenAnswer((_) => response.future);
+  final link = Completer<String?>();
+  when(() => permitsRepo.checkoutLink(userId, permitId)).thenAnswer((_) => link.future);
 
   final pending = store.startPermitPayment(userId, permitId);
   expect(store.paymentPermitId, permitId);
-  response.complete(link('https://c.example/ck'));
+  link.complete('https://c.example/ck');
 
   expect(await pending, 'https://c.example/ck');
   expect(store.paymentPermitId, isNull);
@@ -526,6 +525,9 @@ linter:
     - discarded_futures
     - avoid_catches_without_on_clauses
     - prefer_final_locals
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_const_literals_to_create_immutables
 ```
 
 - The three strict modes "all default to `false`" and catch implicit `dynamic` that the default type system allows.
@@ -536,7 +538,7 @@ linter:
 
 | Command | Purpose |
 |---|---|
-| `dart format .` | Formatting (the formatter's own choices; no config at language 3.0) |
+| `dart format .` | Formatting (the formatter's own choices) |
 | `flutter analyze` | Analyzer and lints from `<package>/analysis_options.yaml` |
 | `flutter test` | Unit and widget tests |
 | `flutter test --update-goldens` | Regenerates golden images |

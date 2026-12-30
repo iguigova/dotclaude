@@ -94,6 +94,8 @@ if f; then echo t; fi    # prints "ran on", then "t"
 
 BashFAQ/105 states the rules "are extremely convoluted, and they still fail to catch even some remarkably simple cases." So each command whose failure matters is checked where it runs (see [Exit Codes and Failure](#exit-codes-and-failure)).
 
+A script that sets `-e` is converted by the change that next edits it: `-e` comes off, and each command it was guarding gets its own check, with a self-test case for the failure. Taking `-e` off without those checks hides failures it stops today.
+
 ### `-u` in Practice
 > *Source: [Bash manual — Shell Parameter Expansion](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html), `~/.claude/scripts/selftest.sh`*
 

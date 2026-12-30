@@ -50,14 +50,14 @@ Leave `LangVersion` unset, so the target framework picks the default. Never set 
 // Good
 using System.Text;
 
-namespace Fiff;
+namespace Reports;
 
 public sealed class Report
 {
 }
 
 // Bad
-namespace FIFFConsole
+namespace REPORTSConsole
 {
     using System.Text;
 
@@ -91,7 +91,7 @@ Never use two consecutive underscores. That form is "reserved for compiler-gener
 private const int MaxCategoryId = 100;
 
 // Bad
-private const int LOGMSG_MAXCATEGORYID = 100;
+private const int MAX_CATEGORY_ID = 100;
 ```
 
 ### Type Names
@@ -108,7 +108,7 @@ private const int LOGMSG_MAXCATEGORYID = 100;
 public enum Priority { None, Low, Medium, High }
 
 // Bad
-public enum LogMsgPriority { lmpNone, lmpLow, lmpMedium, lmpHigh }
+public enum PriorityEnum { prNone, prLow, prMedium, prHigh }
 ```
 
 ### Async Methods
@@ -132,6 +132,25 @@ dotnet_naming_style.underscored.required_prefix = _
 dotnet_naming_rule.private_fields_underscored.symbols = private_fields
 dotnet_naming_rule.private_fields_underscored.style = underscored
 dotnet_naming_rule.private_fields_underscored.severity = warning
+
+dotnet_naming_symbols.private_statics.applicable_kinds = field
+dotnet_naming_symbols.private_statics.applicable_accessibilities = private, internal
+dotnet_naming_symbols.private_statics.required_modifiers = static
+dotnet_naming_style.s_prefixed.capitalization = camel_case
+dotnet_naming_style.s_prefixed.required_prefix = s_
+dotnet_naming_rule.private_statics_prefixed.symbols = private_statics
+dotnet_naming_rule.private_statics_prefixed.style = s_prefixed
+dotnet_naming_rule.private_statics_prefixed.severity = warning
+
+# A const is implicitly static, so this rule names both to be the more specific.
+dotnet_naming_symbols.private_consts.applicable_kinds = field
+dotnet_naming_symbols.private_consts.applicable_accessibilities = private, internal
+dotnet_naming_symbols.private_consts.required_modifiers = const, static
+dotnet_naming_style.pascal.capitalization = pascal_case
+dotnet_naming_rule.private_consts_pascal.symbols = private_consts
+dotnet_naming_rule.private_consts_pascal.style = pascal
+dotnet_naming_rule.private_consts_pascal.severity = warning
+
 dotnet_diagnostic.IDE1006.severity = warning
 ```
 
@@ -254,9 +273,9 @@ public readonly record struct Token(long Position, long Hash, long Length)
 }
 
 // Bad
-public long T1 = FIFFConst.Undefined;
-public long T2 = FIFFConst.Undefined;
-public long T3 = FIFFConst.Undefined;
+public long T1 = Constants.Undefined;
+public long T2 = Constants.Undefined;
+public long T3 = Constants.Undefined;
 ```
 
 ### Change by Copy
@@ -498,7 +517,7 @@ Equal hashes don't prove equal content. A hash code is never persisted, never a 
 if (stream1.Read(...).GetHashCode() != stream2.Read(...).GetHashCode())
 
 // Bad: uses the FileStream object's hash as the file's hash
-get { return (stream != null) ? stream.GetHashCode() : FIFFConst.Undefined; }
+get { return (stream != null) ? stream.GetHashCode() : Constants.Undefined; }
 ```
 
 ---
@@ -520,7 +539,7 @@ get { return (stream != null) ? stream.GetHashCode() : FIFFConst.Undefined; }
 
 Microsoft lists MSTest, NUnit, TUnit and xUnit.net as the popular frameworks and recommends none of them. All four run on Microsoft.Testing.Platform (MTP).
 
-This house uses xUnit.net v3. The guidance below is written for it.
+Use the framework the repository already uses. A new project uses xUnit.net v3, which the guidance below is written for.
 
 - Install the templates with `dotnet new install xunit.v3.templates`, then create a test project with `dotnet new xunit3`.
 - A v3 test project is a stand-alone executable (`OutputType` `Exe`).
@@ -600,7 +619,7 @@ These settings go in one `Directory.Build.props` at the repository root:
 - [CA2016](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2016): cancellation token not passed on. It is a suggestion by default, so set it to `warning`.
 - [CA1502](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1502): complexity, set up as in [Complexity and mutation](#complexity-and-mutation).
 
-Fix the cause. Never `#pragma warning disable` a rule to get a change through.
+A `#pragma warning disable` is the C# form of loosening a check, which `coding_guidelines.md` → **Verification** rules out: fix the cause.
 
 ---
 

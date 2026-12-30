@@ -9,16 +9,6 @@ only there. This guide adds Ruby mechanics and never restates them.
 
 ## Core Philosophy
 
-Code quality priorities, in order:
-
-1. **Correct** — the code does what it is supposed to do
-2. **Simple and Readable** — optimised for the next person to read it
-3. **Extensible** — changeable without a rewrite
-4. **Performant** — fast enough, measured before tuned
-
-Always favour the human programmer over the machine. Prefer readability and
-clarity of design over performance unless explicitly instructed otherwise.
-
 **Ruby's premise** — the language is designed to make the programmer
 productive and the code pleasant to read. Ruby gives many ways to say the same
 thing; a guide exists so a team picks one. Where this guide and cleverness
@@ -123,15 +113,24 @@ KEYS   = %i[name email].freeze
 
 ```ruby
 # Bad — ! with nothing to contrast it against
-def process!(order) = gateway.submit(order)
+def process!(order)
+  gateway.submit(order)
+end
 
 # Bad — auxiliary verb, and no ?
 def is_valid(order) = order.errors.empty?
 
 # Good
 def valid?(order) = order.errors.empty?
-def save(order)   = order.save          # returns false on failure
-def save!(order)  = order.save!         # raises on failure
+
+# Good — a pair: save returns false on failure, save! raises
+def save(order)
+  order.save
+end
+
+def save!(order)
+  order.save!
+end
 ```
 
 ---
@@ -141,8 +140,8 @@ def save!(order)  = order.save!         # raises on failure
 ### Size and arguments
 > *Source: [Ruby Style Guide](https://rubystyle.guide/#short-methods), [Sandi Metz's rules](https://thoughtbot.com/blog/sandi-metz-rules-for-developers)*
 
-- **"Avoid methods longer than 10 LOC. Ideally, most methods will be shorter
-  than 5 LOC."**
+- **Ten lines is the ceiling a linter enforces**, not the aim:
+  `coding_guidelines.md` sets how small a method should be.
 - **"Avoid parameter lists longer than three or four parameters."** Sandi
   Metz: "Pass no more than four parameters into a method. Hash options are
   parameters."
@@ -228,26 +227,26 @@ class Booking < ApplicationRecord
   has_many   :payments, dependent: :destroy
   validates  :starts_at, presence: true
   scope :upcoming, -> { where(starts_at: Time.current..) }
+  after_commit :notify_cancellation, if: :saved_change_to_cancelled_at?
 
-  attr_reader :calculator            # 4. attribute macros
+  attr_accessor :cancellation_note   # 4. attribute macros
 
   def self.reconcile(date)           # 5. class methods
     # ...
   end
 
-  def initialize(attributes = {})    # 6. initialisation
-    super
-    @calculator = Rates::Calculator.new(space)
-  end
+  # 6. initialize goes here in a plain class. A model defines none: Active
+  #    Record never calls it for a loaded row, so a model memoises instead.
 
-  def cancel!                        # 7. public instance methods
-    transaction do
-      update!(cancelled_at: Time.current)
-      notify_cancellation
-    end
+  def cancel                         # 7. public instance methods
+    update(cancelled_at: Time.current)
   end
 
   private                            # 8. access modifiers last
+
+  def calculator
+    @calculator ||= Rates::Calculator.new(space)
+  end
 
   def notify_cancellation
     CancellationMailer.notify(self).deliver_later
@@ -317,10 +316,8 @@ end
 
 ## Error Handling
 
-The rules for *what* an error must be — never a neutral empty value, never a
-swallowed `false`, always raised before the side effect — are in
-`coding_guidelines.md` → **Failure**, the single source for them. This section
-is the Ruby mechanics only.
+What an error must *be* is governed by `coding_guidelines.md` → **Failure**, the
+single source for those rules. This section is the Ruby mechanics only.
 
 ### Which class to rescue
 > *Source: [Ruby Style Guide — Exceptions](https://rubystyle.guide/#exceptions)*
@@ -480,11 +477,14 @@ names = users.select(&:active?).map(&:name)
   **named captures** where it is.
 
 ```ruby
-# Bad — "safe\njavascript:alert(1)" matches
+# Bad — "javascript:alert(1)\nhttps://example.com" matches
 URL = /^https?:\/\/example\.com/
 
-# Good — anchored to the whole string
+# Bad — "https://example.com.evil.test" matches: nothing ends the host
 URL = /\Ahttps?:\/\/example\.com/
+
+# Good — anchored at both ends, and the host is closed by a slash or the end
+URL = /\Ahttps?:\/\/example\.com(?:\/\S*)?\z/
 
 # Good — named capture reads at the point of use
 if (m = line.match(/\A(?<key>\w+)=(?<value>.*)\z/))
@@ -514,11 +514,13 @@ that they exist.
   exist, and `&.` over `try!`.
 
 ```ruby
-# Good — case/in destructures and validates shape in one step
+# Good — a known event with the wrong shape is an error, never "ignored"
 case payload
 in { event: "booking.created",
      data: { id: String => id, starts_at: String => at } }
-  Bookings::Create.call(id:, starts_at: Time.zone.parse(at))
+  Bookings::Import.call(id:, starts_at: Time.zone.parse(at))
+in { event: "booking.created" }
+  raise Webhooks::MalformedPayload, "booking.created without an id and a start"
 in { event: String => other }
   Rails.logger.info("ignored event #{other}")
 else
@@ -541,7 +543,8 @@ end
   a view."** Sandi Metz's fourth rule is the strict form: one object per
   action, and the view sends messages only to that object.
 - **Prefer a template to inline rendering**, and **HTTP status symbols to
-  numbers** — `:unprocessable_entity`, not `422`.
+  numbers** — `:unprocessable_content`, not `422` (`:unprocessable_entity`
+  before Rack 3.1, which renamed it).
 - **Action filters must be lexically scoped** — a `before_action` naming an
   action defined in another class is unfindable.
 - **Strong parameters in a private method**, one per resource, never
@@ -571,7 +574,7 @@ def create
     render :show, locals: { booking: result.booking }, status: :created
   else
     render :new, locals: { errors: result.errors },
-           status: :unprocessable_entity
+           status: :unprocessable_content
   end
 end
 
@@ -663,7 +666,7 @@ end
 | `save!` / `update!` | yes (raises) | yes | yes |
 | `update_column(s)` | **no** | **no** | **no** |
 | `update_all` | **no** | **no** | **no** |
-| `insert_all` / `upsert_all` | **no** | **no** | **no** |
+| `insert_all` / `upsert_all` | **no** | **no** | yes (`record_timestamps`) |
 | `touch` | no | `after_touch` | yes |
 
 ### Soft deletes
@@ -692,8 +695,8 @@ callback that never fires.
 
 | Where | Ask | Not |
 |---|---|---|
-| `before_save`, `before_update`, validations | `will_save_change_to_x?`, `x_change_to_be_saved`, `attribute_in_database` | |
-| `after_save`, `after_update`, `after_commit` | `saved_change_to_x?`, `saved_change_to_x`, `x_before_last_save` | |
+| `before_save`, `before_update`, validations | `will_save_change_to_x?`, `x_change_to_be_saved`, `attribute_in_database` | `saved_change_to_x?`: it still describes the previous save |
+| `after_save`, `after_update`, `after_commit` | `saved_change_to_x?`, `saved_change_to_x`, `x_before_last_save` | `will_save_change_to_x?`: the save has happened, so it is false |
 
 ```ruby
 # Bad — in an after_save, this is already false: the save has happened
@@ -764,8 +767,9 @@ different mechanics:
 | `preload` | "loads each specified association using one query per association" | you want separate queries guaranteed |
 | `eager_load` | "loads all specified associations using a `LEFT OUTER JOIN`" | you must filter or order on the association |
 
-`includes` and `preload` cannot carry conditions on the associated table;
-`eager_load` can, because it joins.
+`preload` cannot carry a condition on the associated table. `includes` can: a
+hash condition turns it into a join, and a SQL fragment needs `references` too.
+`eager_load` always joins.
 
 - **`strict_loading` proves the absence of an N+1.** "By enabling strict
   loading mode on a relation, an `ActiveRecord::StrictLoadingViolationError`
@@ -786,10 +790,13 @@ Booking.recent.each { |b| puts b.space.name }
 # Good
 Booking.recent.includes(:space).each { |b| puts b.space.name }
 
-# Good — the spec fails if a new association is touched lazily
+# Good — strict loading is on in the query the action runs, so a view that
+#        touches a new association raises, and the request spec fails
+@bookings = Booking.strict_loading.recent.includes(:space)
+
 it "loads without an N+1" do
-  expect { get bookings_path }.not_to raise_error
-  Booking.strict_loading.recent.each(&:space)
+  get bookings_path
+  expect(response).to have_http_status(:ok)
 end
 ```
 
@@ -900,7 +907,9 @@ mandatory and this guide does not duplicate it.
   Therefore **every job must be idempotent** — a job that creates, charges or
   sends needs a guard, or a retry duplicates the effect.
 - **Make the job resilient or transactional.** Use a transaction so a partial
-  failure rolls back, or write the body so a second run is a no-op.
+  failure rolls back, or write the body so a second run is a no-op. A rollback
+  does not undo a call to another service, so that call carries an idempotency
+  key and stays outside the transaction.
 - **Design for parallelism** — "Sidekiq is designed for parallel execution so
   design your jobs so you can run lots of them in parallel." Two jobs on the
   same row at once is the normal case, not the exception.
@@ -917,21 +926,30 @@ def perform(invoice, at)
   gateway.charge(invoice.total)
 end
 
-# Good — ids and JSON-native values; the guard makes a retry a no-op
-InvoiceJob.perform_async(invoice.id, Time.current.iso8601)
+# Good — an id, and a key the provider charges once for however often this runs
+InvoiceJob.perform_async(invoice.id)
 
-def perform(invoice_id, at)
+def perform(invoice_id)
   invoice = Invoice.find(invoice_id)
   return if invoice.charged?
 
-  invoice.with_lock do
-    return if invoice.reload.charged?
-
-    gateway.charge(invoice.total)
-    invoice.update!(charged_at: Time.zone.parse(at))
-  end
+  charge = gateway.charge(invoice.total, idempotency_key: "invoice-#{invoice.id}")
+  invoice.update!(charged_at: Time.current, charge_id: charge.id)
 end
 ```
+
+---
+
+## Performance
+
+> *Source: [Ruby `Thread`](https://docs.ruby-lang.org/en/master/Thread.html), [benchmark-ips](https://github.com/evanphx/benchmark-ips), [StackProf](https://github.com/tmm1/stackprof)*
+
+`coding_guidelines.md` → **Performance** holds the rules. The Ruby mechanics:
+
+- **Profile with `stackprof`, compare with `benchmark-ips`.** Most Rails time is
+  queries, so read the query log first (see [N+1 and loading](#n1-and-loading)).
+- **Threads help work that waits.** The global VM lock lets one thread run Ruby
+  at a time, so CPU-bound work needs processes.
 
 ---
 
@@ -946,7 +964,7 @@ end
 | XSS | `raw(user_text)`, `user_text.html_safe` | escaped by default; `sanitize` with a permitted tag list |
 | CSRF | skipping the check to make a form work | `protect_from_forgery with: :exception`, Rails form helpers |
 | Command injection | `system("echo #{input}")` | `system("echo", input)` — arguments, not a shell string |
-| Unsafe `open` | `Kernel#open(user_path)` | `File.open`, `IO.open`, `URI#open` |
+| Unsafe `open` | `Kernel#open(input)`, `URI.open(input)`: both run a `"\| cmd"` string | `File.open` on a path checked to be inside its base folder; `Net::HTTP` on a parsed URL whose host is on an allowlist |
 | Open redirect | `redirect_to(params[:referer])` | validate against a permitted list |
 | Path traversal | `send_file("/uploads/" + params[:name])` | look the file up by database id |
 | Weak anchors | `/^https?:/` | `/\Ahttps?:/` — `^` matches after any newline |
@@ -1091,7 +1109,7 @@ end
 describe Bookings::Create do
   subject(:result) { described_class.call(user:, params:) }
 
-  let(:user)   { build_stubbed(:user) }
+  let(:user)   { create(:user) }
   let(:params) { { space_id: space.id, starts_at: 1.day.from_now } }
 
   context 'when the space is free' do

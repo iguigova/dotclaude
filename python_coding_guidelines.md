@@ -4,14 +4,8 @@
 
 ## Core Philosophy
 
-Code quality priorities, in order:
-
-1. **Correct** — Code does what it's supposed to do
-2. **Simple and Readable** — Readability counts; explicit is better than implicit
-3. **Extensible** — Flat is better than nested; composable over monolithic
-4. **Performant** — Optimize only when measured and necessary
-
-Always favor the human programmer over the machine. Prefer readability and clarity of design over performance unless explicitly instructed otherwise.
+`coding_guidelines.md` states the priorities and general principles, and `style_guidelines.md` the layout.
+Both hold here unchanged; this guide adds only what is specific to Python.
 
 **The Zen of Python** (PEP 20):
 - "Explicit is better than implicit."
@@ -38,18 +32,18 @@ Use an autoformatter (`black`, `ruff format`, or `pyink`). This is non-negotiabl
 ### Indentation
 > *Source: [PEP 8](https://peps.python.org/pep-0008/#indentation)*
 
-4 spaces. Never tabs. Continuation lines should align with the opening delimiter or use a hanging indent.
+4 spaces. Never tabs. Continuation lines use a hanging indent.
 
 ```python
-# Good: aligned with opening delimiter
-foo = long_function_name(var_one, var_two,
-                         var_three, var_four)
-
 # Good: hanging indent
 foo = long_function_name(
     var_one, var_two,
     var_three, var_four,
 )
+
+# Bad: aligned with the opening delimiter
+foo = long_function_name(var_one, var_two,
+                         var_three, var_four)
 ```
 
 ### Blank Lines
@@ -97,16 +91,6 @@ x = (1,)
 **Never** use `l`, `O`, or `I` as single-character variable names.
 
 Method first arguments: always `self` for instance methods, `cls` for class methods.
-
-Use brevity when naming variables for conciseness. Don't include redundant nouns that are made apparent by the arguments or context:
-
-```python
-# Good
-def sort_by_distance(summaries): ...
-
-# Bad — redundant noun
-def sort_summaries_by_distance(summaries): ...
-```
 
 ---
 
@@ -161,7 +145,6 @@ Numbered comments inside a function — `# 1. Parse`, `# 2. Validate` — are th
 symptom: each number is a function name waiting to be extracted.
 > *Source: [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html#24-decision)*
 
-- Prefer short, focused functions. Reconsider anything over ~40 lines.
 - Each function should do one thing.
 - Extract complex expressions into named helpers even if used once — readability over DRY.
 
@@ -387,7 +370,7 @@ v1 and v2 differ in API names *and* in behaviour, and both are in active use. Re
 
 ### A declared type is a weaker guarantee than it looks
 
-Both majors coerce rather than reject, so "the field is typed" does not mean bad values were refused — it means they were *converted*. On a `float` field (verified, pydantic 1.10.13):
+Both majors convert many mismatched values instead of rejecting them, so "the field is typed" does not mean a bad value was refused. Which ones differs: v2 rejects an `int` for a `str` field, and v1 turns it into `"5"`. On a `float` field (verified, pydantic 1.10.13):
 
 ```python
 M(rate="20").rate           # 20.0  — a numeric string is coerced, not rejected
@@ -442,7 +425,7 @@ Three paths that *do* run validation on an existing instance:
 
 1. v2 `Model.model_validate(merged_dict)` / v1 `Model.parse_obj(merged_dict)` — build a new validated instance from the merged dict. Cleanest for PATCH handlers.
 2. `Model(**merged_dict)` — same effect in both majors; constructs a fresh instance.
-3. Opt in per-model with `validate_assignment=True` (v2 `model_config = ConfigDict(...)`, v1 `class Config:`) — then assignment and copy-with-update both validate. Pick this when there are many mutation sites; otherwise prefer (1).
+3. Opt in per-model with `validate_assignment=True` (v2 `model_config = ConfigDict(...)`, v1 `class Config:`) — then assignment validates. Copy-with-update still does not, in either major. Pick this when there are many places that assign; otherwise prefer (1).
 
 **Why this matters:** a PATCH endpoint that accepts `{"config": "not-a-dict"}` against a `config: dict` field will happily persist a string, and the next reader meets a confusing `ValidationError` far from the original insertion point. The path-of-least-resistance "`setattr` in a loop" pattern is the single most common source of silent schema corruption in pydantic code, in either major.
 
@@ -472,10 +455,9 @@ except Exception:
 try:
     result = process(data)
 except ValidationError as e:
-    logger.warning("Invalid data: %s", e)
-    return default_value
-except ConnectionError as e:
-    logger.error("Connection failed: %s", e)
+    raise InvalidOrder("the order failed validation") from e
+except ConnectionError:
+    logger.exception("Connection failed")
     raise
 ```
 
@@ -516,7 +498,7 @@ except:
 try:
     risky()
 except SpecificError as e:
-    logger.error("Failed: %s", e)
+    raise DomainError("risky() failed") from e
 ```
 
 ### Don't Use Exceptions for Flow Control
@@ -548,16 +530,15 @@ class NotFoundError(AppError):
 ### Use `try/except/else/finally` Correctly
 
 ```python
+lock.acquire()               # before the try: finally releases only what was taken
 try:
-    f = open(path)
-except OSError as e:
-    logger.error("Cannot open: %s", e)
+    row = fetch(key)
+except KeyError as e:
+    raise NotFoundError(key) from e
 else:
-    # Only runs if no exception
-    data = f.read()
+    cache[key] = row         # only when nothing was raised
 finally:
-    # Always runs — cleanup
-    f.close()
+    lock.release()           # always
 ```
 
 ---
@@ -778,8 +759,8 @@ with patch("service.api_client.fetch", return_value={"key": "val"}):
 ### No Interdependence
 
 Each test passes when run alone and in any order. A test that depends on another
-having run first fails only under `-p no:randomly` or a changed file order, which
-is the hardest kind of failure to attribute.
+having run first fails only when the order changes, which is the hardest kind of
+failure to attribute. `pytest-randomly` shuffles the order, so it shows up early.
 
 ### Naming Convention
 
@@ -818,18 +799,6 @@ while chunk := f.read(8192):
     process(chunk)
 ```
 
-### Union Type Syntax (3.10+)
-> *Source: [PEP 604](https://peps.python.org/pep-0604/)*
-
-```python
-# New
-def handle(value: int | str) -> None: ...
-
-# Old — avoid when targeting 3.10+
-from typing import Union
-def handle(value: Union[int, str]) -> None: ...
-```
-
 ### f-strings (3.6+)
 
 ```python
@@ -850,15 +819,15 @@ message = "Hello {}, you have {} items".format(name, count)
 ```python
 # Good — Pythonic truthiness
 if users:           # non-empty check
-if not config:      # empty check
-if x is None:       # identity check for None
-if x is not None:   # identity check for not-None
+if not users:       # empty check, where users is never None
+if x is None:       # absent, which is not the same as empty
+if x is not None:
+if x is False:      # false, where None or 0 would mean something else
 
 # Bad — verbose, un-Pythonic
 if len(users) > 0:
-if config == {}:
 if x == None:       # use 'is', not '=='
-if x == False:      # use 'not x'
+if not count:       # also true for None, when absent must differ from 0
 ```
 
 ---
@@ -916,21 +885,11 @@ class Point:
 # ~40% less memory per instance
 ```
 
-### Local Variables are Faster Than Globals
-
-In tight loops, bind globals to local names:
-
-```python
-def process(data):
-    local_len = len
-    return [local_len(item) for item in data]
-```
-
 ### Concurrency Model
 
 - **I/O-bound** (HTTP, file, DB): `asyncio` or `threading`
 - **CPU-bound** (computation): `multiprocessing` or `ProcessPoolExecutor`
-- The GIL means threads do NOT help with CPU-bound work
+- In a standard build the GIL keeps threads from speeding up CPU-bound work; only a free-threaded build (3.13+) does not have it
 
 ---
 
@@ -940,10 +899,10 @@ def process(data):
 
 ### XML Parsing — Always Use defusedxml
 
-`xml.etree.ElementTree.fromstring()` is vulnerable to XML entity attacks (XXE, billion laughs). **Never** use it on untrusted input.
+The standard library leaves entity-expansion protection to the `expat` it was built with, so whether `xml.etree` is safe depends on the machine. `defusedxml` refuses entities everywhere: **always** use it on untrusted input.
 
 ```python
-# BAD — vulnerable to XML attacks
+# BAD — safe or not depending on the installed expat
 from xml.etree import ElementTree as ET
 root = ET.fromstring(response.text)
 
@@ -957,18 +916,20 @@ Note: `defusedxml` doesn't export `Element` type — import types from `xml.etre
 
 ### Hashlib — Mark Non-Security Uses
 
-Python 3.9+ requires explicit `usedforsecurity` for SHA1/MD5 on FIPS-compliant systems. Bandit flags all SHA1 usage.
+SHA-1 and MD5 are for checksums and cache keys, never for security. `usedforsecurity=False` says so, and lets the call run on a FIPS-restricted build.
 
 ```python
-# BAD — bandit flags as insecure
+# BAD — reads as a security use
 digest = hashlib.sha1(data).digest()
 
-# GOOD — explicit about intent
-digest = hashlib.sha1(data, usedforsecurity=False).digest()  # noqa: S324
+# GOOD — says it is not one
+digest = hashlib.sha1(data, usedforsecurity=False).digest()
 
-# For HMAC — use string digestmod to avoid bandit flagging hashlib.sha1
-hmac.new(key, msg, "sha1").digest()  # instead of hashlib.sha1
+# GOOD — a signature uses SHA-256
+hmac.new(key, msg, "sha256").digest()
 ```
+
+HMAC with SHA-1 only where an outside protocol fixes it.
 
 ---
 
@@ -983,7 +944,8 @@ When defining AWS Lambda functions in `template.yaml`:
 ### YAML Quoting
 
 A simple scalar is left unquoted. Redundant quotes around a plain string are what
-the static analysers flag, and they hide the one case where quoting is load-bearing.
+the static analysers flag, and they hide the case where quoting matters: a string
+YAML would read as another type, such as `"yes"`, `"1.10"` or `"012"`.
 
 ```yaml
 # BAD
@@ -1006,8 +968,13 @@ See [Function Design](#function-design).
 
 ```python
 # Bad — reimplementing what exists
+flat = []
+for inner in nested:
+    flat.extend(inner)
+
+# Good
 from itertools import chain
-flat = list(chain.from_iterable(nested))  # don't hand-roll this
+flat = list(chain.from_iterable(nested))
 ```
 
 ### Bare `except:` Clauses
@@ -1040,7 +1007,6 @@ d = {}
 ### God Classes / God Functions
 
 - Classes with 10+ methods doing unrelated things → split by responsibility
-- Functions over 40 lines → extract helpers
 - Modules over 500 lines → split by domain
 
 ### Late Binding Closures
@@ -1126,35 +1092,7 @@ Docstring format above is the Python-specific mechanics. What a comment or docst
 
 ### Cognitive Complexity — Keep Functions Under 15
 
-Static analysis tools (radarlint, SonarQube) flag cognitive complexity > 15. Deeply nested loops with conditionals are the primary cause.
-
-```python
-# BAD — cognitive complexity ~25 (nested loops + conditionals)
-def collect_namespaces(tree, nsmap):
-    result = {}
-    for el in tree.iter():
-        if el.tag and isinstance(el.tag, str) and el.tag.startswith("{"):
-            uri = el.tag.split("}")[0][1:]
-            for pfx, ns_uri in nsmap.items():
-                if ns_uri == uri and pfx:
-                    result[pfx] = uri
-    return result
-
-# GOOD — extract helpers to flatten nesting
-def _extract_uri(name: str) -> str:
-    return name.split("}")[0][1:]
-
-def collect_namespaces(tree, nsmap):
-    uri_to_prefix = {uri: pfx for pfx, uri in nsmap.items() if pfx}
-    result = {}
-    for el in tree.iter():
-        uris = [_extract_uri(el.tag)] if _is_qualified(el.tag) else []
-        uris.extend(_extract_uri(a) for a in el.attrib if a.startswith("{"))
-        for uri in uris:
-            if pfx := uri_to_prefix.get(uri):
-                result[pfx] = uri
-    return result
-```
+Static analysis tools (radarlint, SonarQube) flag cognitive complexity above 15. It counts each branch and adds one more for every level it is nested, so loops with conditionals inside them are the usual cause. The fix is `coding_guidelines.md` → **Nesting**: extract helpers until each reads at one level.
 
 ---
 

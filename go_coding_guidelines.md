@@ -4,11 +4,8 @@
 
 ## Core Principles
 
-**Priority Order** (from general coding principles):
-1. **CORRECT** - Code does what it's supposed to do
-2. **SIMPLE and READABLE** - Code reads like documentation
-3. **EXTENSIBLE** - Easy to modify without rewriting
-4. **PERFORMANT** - Fast enough for the use case
+`coding_guidelines.md` states the priorities and general principles, and `style_guidelines.md` the layout.
+Both hold here unchanged; this guide adds only what is specific to Go.
 
 **Go Proverbs** (Rob Pike, Gopherfest 2015):
 - "Clear is better than clever."
@@ -408,7 +405,7 @@ import (
     "context"
     "fmt"
 
-    "github.com/pkg/errors"
+    "github.com/google/uuid"
     "go.uber.org/zap"
 
     "mycompany/myproject/internal/store"
@@ -592,10 +589,10 @@ Avoid mutable global state. Use dependency injection instead.
 
 Call `os.Exit` or `log.Fatal` only in `main()`. Other functions should return errors.
 
-### interface{} Says Nothing
+### `any` Says Nothing
 > *Source: [Go Proverbs](https://go-proverbs.github.io/)*
 
-Avoid empty `interface{}` when specific types would work. With Go 1.18+, consider generics.
+Avoid `any` (the alias of `interface{}`) where a specific type or a type parameter would work.
 
 ---
 
@@ -628,10 +625,9 @@ Avoid empty `interface{}` when specific types would work. With Go 1.18+, conside
 ### Recommended Linters (via golangci-lint)
 - `errcheck` - unchecked errors
 - `govet` - suspicious constructs
-- `staticcheck` - static analysis
+- `staticcheck` - static analysis and simplifications
 - `unused` - unused code
 - `ineffassign` - ineffective assignments
-- `gosimple` - simplifications
 
 ---
 

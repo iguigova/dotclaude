@@ -2,14 +2,10 @@
 
 ## Core Philosophy
 
-Code quality priorities, in order:
+`coding_guidelines.md` states the priorities and general principles, and `style_guidelines.md` the layout.
+Both hold here unchanged; this guide adds only what is specific to Haskell.
 
-1. **Correct** — Types should make invalid states unrepresentable
-2. **Simple and Readable** — Favor clarity over cleverness
-3. **Extensible** — Types and functions should compose naturally
-4. **Performant** — Optimize only when measured and necessary
-
-Always favor the human programmer over the machine. Prefer readability and clarity of design over performance unless explicitly instructed otherwise.
+Types make invalid states unrepresentable, and types and functions compose.
 
 ---
 
@@ -17,7 +13,6 @@ Always favor the human programmer over the machine. Prefer readability and clari
 
 ### Keep Functions Small and Focused
 
-- Aim for 1-5 lines per function (guideline, not a hard rule)
 - Prefer typeclasses and idioms over imperative case statement chains
 - Each function should do exactly one thing
 - Prefer single-argument functions that compose via `.` and `$`
@@ -175,7 +170,7 @@ data UrlPattern = UrlPattern
 
 ### Record Field Naming and JSON Serialization
 
-Use unprefixed field names with GHC 9.2+ record extensions. This eliminates the need for manual JSON instances in most cases.
+Use unprefixed field names with GHC 9.2+ record extensions. The JSON instances are then generic in most cases.
 
 **Required extensions** (enabled per-module or in cabal):
 - `NoFieldSelectors` — prevents field names from becoming top-level functions
@@ -183,33 +178,31 @@ Use unprefixed field names with GHC 9.2+ record extensions. This eliminates the 
 - `OverloadedRecordDot` — enables `record.field` syntax
 
 ```haskell
-{-# LANGUAGE NoFieldSelectors #-}
+{-# LANGUAGE DeriveGeneric, DuplicateRecordFields, NoFieldSelectors, OverloadedRecordDot #-}
 
--- Good: unprefixed fields with ViaUnprefixed for automatic JSON
-data Campaign = Campaign
-  { id          :: CampaignId
-  , name        :: Text
-  , status      :: CampaignStatus
-  , createdAt   :: UTCTime
+data Event = Event
+  { id        :: EventId
+  , type_     :: EventType  -- "type" in JSON
+  , createdAt :: UTCTime
   } deriving (Eq, Show, Generic)
-    deriving (ToJSON, FromJSON) via ViaUnprefixed Campaign
+
+-- A reserved word takes a trailing underscore, which the JSON drops
+jsonOptions :: Options
+jsonOptions = defaultOptions { fieldLabelModifier = dropWhileEnd (== '_') }
+
+instance ToJSON Event where
+  toJSON = genericToJSON jsonOptions
+
+instance FromJSON Event where
+  parseJSON = genericParseJSON jsonOptions
 
 -- Access via OverloadedRecordDot:
-campaign.name
-campaign.status
+event.createdAt
 ```
 
-**Reserved words** use trailing underscore (stripped in JSON by `ViaUnprefixed`):
-```haskell
-data Event = Event
-  { id    :: EventId
-  , type_ :: EventType  -- serializes to "type" in JSON
-  }
-```
-
-**Manual instances** still needed when:
+**Hand-written instances** are still needed when:
 - A field has special default handling (e.g., `mediaUrls` defaults to `[]`)
-- A field should be omitted for security (e.g., `creds` in `ChannelAccount`)
+- A field should be omitted for security (e.g., a stored credential)
 
 ```haskell
 -- Keep manual instances for special cases
@@ -283,9 +276,12 @@ getById :: UserId -> IO (Maybe User)
 sendEmail :: User -> Bool -> Bool -> IO ()
 
 -- Good: explicit intent
+data Cc = WithCc | WithoutCc
+data Attachments = WithAttachments | WithoutAttachments
+
 data EmailOptions = EmailOptions
-  { includeCc :: Bool
-  , includeAttachments :: Bool
+  { cc          :: Cc
+  , attachments :: Attachments
   }
 sendEmail :: User -> EmailOptions -> IO ()
 ```
@@ -299,9 +295,8 @@ sendEmail :: User -> EmailOptions -> IO ()
 ### Strictness Policy for Data Records
 
 Bare-typed record fields default to lazy. Lazy fields are the dominant
-space-leak vector in long-running Haskell services, and Stan reports
-several hundred instances per dhat.news package — meaning the default
-is silently wrong for most domain records.
+space-leak vector in long-running Haskell services, so the default is
+silently wrong for most domain records. Stan reports each one.
 
 **Default policy**: enable `{-# LANGUAGE StrictData #-}` per module for
 any data type that lives inside a long-running data structure:
@@ -367,13 +362,13 @@ runQuery
 -- Application entry point runs the effects
 main :: IO ()
 main = do
-  config <- loadConfig
-  result <- runEff 
-    . runError @QueryError
+  config <- readConfig
+  result <- runEff
+    . runErrorNoCallStack @QueryError
     . runReader config 
     $ app
   case result of
-    Left err -> handleError err
+    Left err -> reportFailure err
     Right _  -> pure ()
 ```
 
@@ -457,11 +452,13 @@ The sections below are the Haskell mechanics — which type carries a failure, a
 -- Pure parsing
 parseConfig :: Text -> Either ConfigError Config
 
--- Effectful operation with typed errors
+-- Effectful operation with typed errors. Only a missing file is "not found":
+-- any other IO failure, such as a refused permission, still propagates.
+-- Text is Data.Text.IO; tryJust is Control.Exception
 loadConfig :: (Error ConfigError :> es, IOE :> es) => FilePath -> Eff es Config
 loadConfig path = do
-  contents <- liftIO (readFile path) `catchIO` \_ -> 
-    throwError (ConfigNotFound path)
+  found <- liftIO (tryJust (guard . isDoesNotExistError) (Text.readFile path))
+  contents <- either (const (throwError (ConfigNotFound path))) pure found
   case parseConfig contents of
     Left err     -> throwError err
     Right config -> pure config
@@ -548,7 +545,7 @@ processName :: T.Text -> T.Text  -- noisy signatures
 
 ## Modern Idioms
 
-These patterns are enforced by hlint. Prefer them for consistency and clarity.
+Prefer these for consistency and clarity. hlint's default rules flag few of them, so they are held in review.
 
 ### Traversable over Monad-specific
 
@@ -623,20 +620,21 @@ let mN = readMaybe str :: Maybe Int
 
 ### async over forkIO
 
-`forkIO` silently discards exceptions from the spawned thread:
+`forkIO` prints an uncaught exception to stderr and goes on, so the thread that
+started it never learns of the failure:
 
 ```haskell
--- Bad: exceptions lost
-_ <- forkIO $ doWork
+-- Bad: the failure never reaches the parent
+_ <- forkIO doWork
 
--- Good: exceptions propagate
-import Control.Concurrent.Async (async, wait)
+-- Good: wait rethrows it
+import Control.Concurrent.Async (async, link, wait, withAsync)
 task <- async doWork
 result <- wait task
 
--- Or for fire-and-forget with proper exception handling:
-import Control.Concurrent.Async (withAsync)
-withAsync doWork $ \_ -> mainWork
+-- For work beside the main work: link rethrows its failure here, and the
+-- child is cancelled when mainWork returns
+withAsync doWork $ \worker -> link worker >> mainWork
 ```
 
 Note: `forkIO` may be acceptable for long-running worker threads where you handle exceptions internally and don't need the result. Document the rationale when using it.
@@ -666,7 +664,8 @@ read for, not noticed.
 ## Testing
 
 Test code is documentation of behaviour, so it tolerates verbosity production code
-does not: an explicit fixture that reads plainly beats a clever generator. What it
+does not: an explicit fixture that reads plainly beats a clever one, and a law still
+gets its property test. What it
 does not tolerate is a gap — every public function has a test, and each covers the
 edge cases (empty input, boundaries, the error path) beside the happy one. A
 refactor that reduces coverage is not a refactor.

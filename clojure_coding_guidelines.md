@@ -2,16 +2,10 @@
 
 ## Core Philosophy
 
-Code quality priorities, in order:
+`coding_guidelines.md` states the priorities and general principles, and `style_guidelines.md` the layout.
+Both hold here unchanged; this guide adds only what is specific to Clojure and ClojureScript.
 
-1. **Correct** — Data shapes should make invalid states unlikely
-2. **Simple and Readable** — Follow Rich Hickey's definition of "Simple"; favor clarity over cleverness
-3. **Extensible** — Functions and data should compose naturally
-4. **Performant** — Optimize only when measured and necessary
-
-Always favor the human programmer over the machine. Prefer
-readability and clarity of design over performance unless explicitly
-instructed otherwise.
+Data shapes make invalid states unlikely, and "simple" is meant as Rich Hickey defines it.
 
 ---
 
@@ -19,9 +13,8 @@ instructed otherwise.
 
 ### Keep Functions Small and Focused
 
-- Aim for 1-5 lines per function (guideline, not a hard rule)
 - Each function should do exactly one thing
-- Prefer single-argument functions that compose via `comp` and `|>`
+- Prefer single-argument functions that compose via `comp` and `->>`
 - Extract complex expressions into named bindings
 - Extract complex operations into named functions even if used once
 
@@ -39,8 +32,7 @@ instructed otherwise.
 ### Invariant Args First
 
 - Place invariant arguments before varying arguments
-- This enables composition with `|>` (reverse comp) and `|?` (partial)
-- Always require/assume presence of the fx library providing these
+- This enables composition with `comp` and `partial`
 - If invariant args are placed first, the function can be readily
   composed and mapped over
 
@@ -50,7 +42,7 @@ instructed otherwise.
   ...)
 
 ;; Now composable:
-(map (|? add-distance centroid-vec centroid-mag) summaries)
+(map (partial add-distance centroid-vec centroid-mag) summaries)
 ```
 
 ### Entry Point Naming
@@ -67,7 +59,7 @@ instructed otherwise.
 
 ```clojure
 ;; Good: clear pipeline
-(defn active-job-list- [jobs]
+(defn active-job-list [jobs]
   (->> jobs
        (filter active?)
        (sort-by :job/number)))
@@ -104,7 +96,7 @@ instructed otherwise.
  :job/location {:db/id 123}}
 
 ;; Good: destructuring documents shape
-(defn unique-email-
+(defn unique-email?
   [{:keys [:data/id :user/email]} index]
   (let [idx-user (get index email)]
     (not (and idx-user (not= id (:data/id idx-user))))))
@@ -112,20 +104,19 @@ instructed otherwise.
 
 ### State Predicates
 
-- Use the `defstate` macro for entity predicates
-- Zero-arg form returns the predicate function
-- One-arg form applies to a single record or filters a collection
-- Parameterized predicates place invariant args first
+- A predicate about an entity is a plain function whose name ends in `?`
+- A parameterized predicate places its invariant args first, so `partial`
+  turns it into a filter
 
 ```clojure
-(defstate active? [job]
-  (not (archived job)))
+(defn active? [job]
+  (not (:job/archived job)))
 
-(defstate by-region? [region] [job]
-  (= (-> job :job/region :region/name) region))
+(defn in-region? [region job]
+  (= region (-> job :job/region :region/name)))
 
 ;; Usage: (filter active? jobs)
-;; Usage: (by-region? "BC" some-job)
+;; Usage: (filter (partial in-region? "BC") jobs)
 ```
 
 ---
@@ -134,10 +125,8 @@ instructed otherwise.
 
 ### Be Precise and Concise
 
-- Subscription functions end in `-` (e.g., `active-job-list-`)
 - Side-effecting functions end in `!` (e.g., `init-signature-pad!`)
 - Side effects include: exceptions, IO, state, randomness, DB access
-- Actions/transforms start with `$` (e.g., `$activate`, `$archive`)
 - Don't include redundant nouns apparent from arguments
 - Use brevity when it doesn't reduce clarity
 
@@ -155,7 +144,7 @@ instructed otherwise.
 - Use `_` not `-` in constant names
 
 ```clojure
-(def BC {:db/id 17592186060197})
+(def MAX_RETRIES 3)
 (def DEFAULT_REGION "BC")
 ```
 
@@ -193,8 +182,7 @@ instructed otherwise.
 - Define functions in order they are called/needed
 - Keep namespaces under ~300 lines; split when larger
 - Label code sections so they can be discussed independently
-- Order: entity definition, state predicates, actions, show methods,
-  subscription functions
+- Order: data definitions, predicates, transforms, then formatting
 
 ### Imports
 
@@ -204,12 +192,11 @@ instructed otherwise.
 - Reader conditionals for platform-specific requires
 
 ```clojure
-(ns krewz.model.job
+(ns app.model.job
   (:require [clojure.string :as s]
-            [krewz.model :as mdl :refer [show]]
-            [krewz.util :as u :refer [|>]]
-            [krewz.macros :refer [defentity defstate defaction]])
-  (:refer-clojure :rename {name core-name} :exclude [name]))
+            [app.model :as mdl :refer [show]]
+            [app.util :as u])
+  (:refer-clojure :rename {name core-name}))
 ```
 
 ---
@@ -228,9 +215,9 @@ instructed otherwise.
 - Short fns should inline their args
 - Args on next line if there's a docstring or type hint
 - Don't break symmetry between let binding pairs
-- Where one binding form is a long destructuring map, put every
-  binding's value on its own next line — symmetry decides the
-  whole `let`, not each pair separately
+- Where one binding needs its own line, put every binding's value on
+  its own next line — symmetry decides the whole `let`, not each pair
+  separately
 
 ```clojure
 ;; Good: symmetrical, consistent breaks
@@ -286,12 +273,15 @@ instructed otherwise.
       model (.train trainer dataset)]
   ...)
 
-;; Good: keep let binding pairs aligned
-(let [dataset (create-dataset arrays)
-      trainer (create-hdbscan-trainer
-                (:min-cluster-size params)
-                (:min-points params))
-      model (.train trainer dataset)]
+;; Good: every value on its next line
+(let [dataset
+      (create-dataset arrays)
+      trainer
+      (create-hdbscan-trainer
+        (:min-cluster-size params)
+        (:min-points params))
+      model
+      (.train trainer dataset)]
   ...)
 
 ;; Bad: long destructuring forms, values jammed alongside
@@ -372,7 +362,7 @@ its args line up under each other instead of under the first one.
 
 - Prefer 1 level of nesting where possible
 - Only nest within simple constructs: `when`, `let`, `if`
-- Use `when-let*` macro when multiple bindings must succeed
+- Use `some->` when each step needs the one before it to be non-nil
 - Instead of deep nesting, extract helper fns and compose
 
 ```clojure
@@ -387,10 +377,10 @@ its args line up under each other instead of under the first one.
 
 ;; Good: flat, composed
 (defn process [data]
-  (when-let* [data data
-              _ (valid? data)
-              result (transform data)]
-    (save! result)))
+  (cond
+    (nil? data) nil
+    (valid? data) (some-> data transform save!)
+    :else (log/warn "invalid")))
 ```
 
 ---
@@ -425,29 +415,14 @@ its args line up under each other instead of under the first one.
 
 ---
 
-## Re-frame Conventions (Krewz-specific)
+## Re-frame Conventions
 
-### Event Handlers
-
-- `defnt` for pure db transforms (returns new db)
-- `defx` for effectful handlers (returns effects map)
-- `defx2` for effectful handlers with coeffect injection
-- Event keywords auto-namespaced to `krewz.events`
-
-### Subscriptions
-
-- `defsubs` macro generates layer-2 and layer-3 subs from tree
-- Subscription functions end in `-` (the raw computation fn)
-- Config map in `subs.cljs` maps keywords to computation fns
-- Layer-2: direct db key lookup
-- Layer-3: computed from other subscriptions
-
-### dispatch-tsx Bridge
-
-- TSX components dispatch via `callback(component, event, data)`
-- CLJS side handles via `defmethod dispatch-tsx [comp event]`
-- Each wrapper file owns its component's dispatch methods
-- Bridge methods should be thin — dispatch to re-frame events
+- `reg-event-db` for a pure db transform, `reg-event-fx` for a handler with
+  effects, which it returns as data
+- A handler's body is a named function, so it is tested without re-frame
+- Layer-2 subscriptions only look a key up in the db; layer-3 ones compute
+  from other subscriptions, never from the db
+- Code that bridges to another UI layer only dispatches events
 
 ---
 
@@ -458,7 +433,6 @@ its args line up under each other instead of under the first one.
 - Long `let` bindings with many steps — extract helper fns
 - Deeply nested `if`/`when` branches — use `cond` or `case`
 - `println` for debugging — use proper logging or remove
-- Hardcoded credentials — use environment variables
 - Atoms and state management when simpler constructs will do
 - Java interop, or a Java library, where a pure Clojure solution exists
 
@@ -483,7 +457,7 @@ mechanics of its own.
 
 ### Test Organization
 
-- Test namespace mirrors source: `krewz.model.user` → `krewz.model.user-test`
+- Test namespace mirrors source: `app.model.user` → `app.model.user-test`
 - One `deftest` per function or logical group
 - `testing` blocks for sub-cases within a `deftest`
 - Test file naming: `*_test.cljc` for model, `*_test.cljs` for re-frame
@@ -501,15 +475,16 @@ mechanics of its own.
     (let [jobs [{:job/name "A" :job/archived false}
                 {:job/name "B" :job/archived true}]]
       (is (match? [{:job/name "A"}]
-                  (active-job-list- jobs))))))
+                  (active-job-list jobs))))))
 ```
 
 ### Re-frame Testing
 
 - `run-test-sync` for synchronous event dispatch
 - Seed db via `dispatch [:initialize-db]` then `swap! app-db`
-- Test event handlers as pure functions when possible (Pattern D)
-- Import both `krewz.events` and `krewz.subs` for registration
+- Test event handlers as pure functions when possible
+- Require the namespaces that register events and subscriptions, or
+  nothing is registered when the test runs
 
 ---
 

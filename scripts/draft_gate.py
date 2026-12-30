@@ -30,7 +30,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from hook_lib import dispatch, record_file, recorded
+from hook_lib import dispatch, record_file, record_name, recorded
 from tap import Tap
 
 HOME = Path(__file__).resolve().parent.parent
@@ -49,8 +49,7 @@ def loaded(payload):
     given = payload.get('tool_input')
     skill = given.get('skill') if isinstance(given, dict) else None
     if path and isinstance(skill, str) and skill:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(sorted(recorded(path) | {skill})))
+        record_name(path, skill)
 
 
 def clear(payload):

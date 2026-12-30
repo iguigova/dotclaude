@@ -206,6 +206,20 @@ def connect(host: str, *, port: int = 5432, timeout: int = 30) -> Connection:
 connect("localhost", port=5433, timeout=60)
 ```
 
+### Unused Function Parameters
+
+Remove unused parameters from function signatures. If a parameter exists in the signature but is never referenced in the body, it misleads callers and fails static analysis.
+
+```python
+# BAD — default parameter never used
+def parse_bool(parent, tag, default=False):
+    return get_text(parent, tag).lower() == "true"
+
+# GOOD — remove unused parameter
+def parse_bool(parent, tag):
+    return get_text(parent, tag).lower() == "true"
+```
+
 ### Mutable Default Arguments (Critical Anti-Pattern)
 > *Source: [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html#212-default-argument-values), [Python Anti-Patterns](https://docs.quantifiedcode.com/python-anti-patterns/)*
 
@@ -320,6 +334,23 @@ class Status(Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
     PENDING = "pending"
+```
+
+### Magic String Literals — Extract Constants
+
+Repeated string literals (3+ occurrences) should be extracted to named constants. This prevents typos and makes the intent clear.
+
+```python
+# BAD — "Basic " repeated 3 times
+if not header.startswith("Basic "):
+    ...
+creds = header[len("Basic "):]
+
+# GOOD — named constant
+BASIC_AUTH_PREFIX = "Basic "
+if not header.startswith(BASIC_AUTH_PREFIX):
+    ...
+creds = header[len(BASIC_AUTH_PREFIX):]
 ```
 
 ### Immutable Data by Default
@@ -939,82 +970,20 @@ digest = hashlib.sha1(data, usedforsecurity=False).digest()  # noqa: S324
 hmac.new(key, msg, "sha1").digest()  # instead of hashlib.sha1
 ```
 
-### Magic String Literals — Extract Constants
+---
 
-Repeated string literals (3+ occurrences) should be extracted to named constants. This prevents typos and makes the intent clear.
-
-```python
-# BAD — "Basic " repeated 3 times
-if not header.startswith("Basic "):
-    ...
-creds = header[len("Basic "):]
-
-# GOOD — named constant
-BASIC_AUTH_PREFIX = "Basic "
-if not header.startswith(BASIC_AUTH_PREFIX):
-    ...
-creds = header[len(BASIC_AUTH_PREFIX):]
-```
-
-### Cognitive Complexity — Keep Functions Under 15
-
-Static analysis tools (radarlint, SonarQube) flag cognitive complexity > 15. Deeply nested loops with conditionals are the primary cause.
-
-```python
-# BAD — cognitive complexity ~25 (nested loops + conditionals)
-def collect_namespaces(tree, nsmap):
-    result = {}
-    for el in tree.iter():
-        if el.tag and isinstance(el.tag, str) and el.tag.startswith("{"):
-            uri = el.tag.split("}")[0][1:]
-            for pfx, ns_uri in nsmap.items():
-                if ns_uri == uri and pfx:
-                    result[pfx] = uri
-    return result
-
-# GOOD — extract helpers to flatten nesting
-def _extract_uri(name: str) -> str:
-    return name.split("}")[0][1:]
-
-def collect_namespaces(tree, nsmap):
-    uri_to_prefix = {uri: pfx for pfx, uri in nsmap.items() if pfx}
-    result = {}
-    for el in tree.iter():
-        uris = [_extract_uri(el.tag)] if _is_qualified(el.tag) else []
-        uris.extend(_extract_uri(a) for a in el.attrib if a.startswith("{"))
-        for uri in uris:
-            if pfx := uri_to_prefix.get(uri):
-                result[pfx] = uri
-    return result
-```
-
-### Unused Function Parameters
-
-Remove unused parameters from function signatures. If a parameter exists in the signature but is never referenced in the body, it misleads callers and fails static analysis.
-
-```python
-# BAD — default parameter never used
-def parse_bool(parent, tag, default=False):
-    return get_text(parent, tag).lower() == "true"
-
-# GOOD — remove unused parameter
-def parse_bool(parent, tag):
-    return get_text(parent, tag).lower() == "true"
-```
-
-### YAML Quoting
-
-A simple scalar is left unquoted. Redundant quotes around a plain string are what
-the static analysers flag, and they hide the one case where quoting is load-bearing.
-
-### SAM/CloudFormation Lambda Security
+## SAM and CloudFormation Templates
 
 When defining AWS Lambda functions in `template.yaml`:
 - **VpcConfig**: Add when function accesses private resources or for network isolation
 - **DeadLetterQueue**: Add SQS DLQ for async invocations to capture failures
 - **ReservedConcurrentExecutions**: Set to prevent runaway scaling
 - **KmsKeyArn**: Add for environment variable encryption at rest (if org has KMS keys)
-- **YAML quoting**: Don't quote simple string values that don't contain special YAML characters
+
+### YAML Quoting
+
+A simple scalar is left unquoted. Redundant quotes around a plain string are what
+the static analysers flag, and they hide the one case where quoting is load-bearing.
 
 ```yaml
 # BAD
@@ -1128,7 +1097,7 @@ Docstring format above is the Python-specific mechanics. What a comment or docst
 
 - **No function above cyclomatic complexity 10.** The gate counts with lizard.
   Ruff's `C901` counts the same paths in the editor, at its default
-  `max-complexity` of 10. The cognitive-complexity bar above is a separate
+  `max-complexity` of 10. The cognitive-complexity bar below is a separate
   measure, and both hold.
 - **Every mutant on a changed line is killed.** The gate's mutator swaps
   `<`/`<=`/`>`/`>=`, `==`/`!=`, `and`/`or`, `True`/`False`, `+ 1`/`- 1`, and
@@ -1154,6 +1123,38 @@ Docstring format above is the Python-specific mechanics. What a comment or docst
   behind.
 - **An equivalent mutant is marked on its line:**
   `# mutation: equivalent — <reason>`.
+
+### Cognitive Complexity — Keep Functions Under 15
+
+Static analysis tools (radarlint, SonarQube) flag cognitive complexity > 15. Deeply nested loops with conditionals are the primary cause.
+
+```python
+# BAD — cognitive complexity ~25 (nested loops + conditionals)
+def collect_namespaces(tree, nsmap):
+    result = {}
+    for el in tree.iter():
+        if el.tag and isinstance(el.tag, str) and el.tag.startswith("{"):
+            uri = el.tag.split("}")[0][1:]
+            for pfx, ns_uri in nsmap.items():
+                if ns_uri == uri and pfx:
+                    result[pfx] = uri
+    return result
+
+# GOOD — extract helpers to flatten nesting
+def _extract_uri(name: str) -> str:
+    return name.split("}")[0][1:]
+
+def collect_namespaces(tree, nsmap):
+    uri_to_prefix = {uri: pfx for pfx, uri in nsmap.items() if pfx}
+    result = {}
+    for el in tree.iter():
+        uris = [_extract_uri(el.tag)] if _is_qualified(el.tag) else []
+        uris.extend(_extract_uri(a) for a in el.attrib if a.startswith("{"))
+        for uri in uris:
+            if pfx := uri_to_prefix.get(uri):
+                result[pfx] = uri
+    return result
+```
 
 ---
 

@@ -106,10 +106,14 @@ small a try block should be — and never restate the rules below.
   after a charge, a send or a provisioning call leaves state nobody
   reconciles. Inside a loop over items, guard each item, or one bad
   item abandons the rest half-done.
+- **A repeated request has one effect.** A retry, a double submit or a
+  callback delivered twice finds the first one's result and changes
+  nothing more. Every outcome of an outside call has a branch: success,
+  refusal, timeout, no answer.
 
 ## Security
 
-> *Source: OWASP Cheat Sheet Series — [Injection Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html), [Input Validation](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html), [Deserialization](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html), [Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), [Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html), [Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), [Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [Vulnerable Dependency Management](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html)*
+> *Source: OWASP Cheat Sheet Series — [Injection Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html), [Input Validation](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html), [Deserialization](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html), [Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), [Insecure Direct Object Reference](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html), [Multi-Tenant](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html), [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html), [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html), [REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html), [Business Logic](https://cheatsheetseries.owasp.org/cheatsheets/Business_Logic_Security_Cheat_Sheet.html), [SSRF](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html), [Error Handling](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html), [Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html), [Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), [Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [Vulnerable Dependency Management](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html)*
 
 This section is the only place these rules live. Language guides add
 mechanics — which parser, which query API, which framework helper — and
@@ -130,6 +134,24 @@ never restate the rules below.
 - **Authorization is checked on every action, on the server, and
   denies by default.** A new endpoint, job or handler inherits no
   permission, so a missing check is the defect.
+- **Authorization covers the record, not only the action.** Load a
+  record through the caller's own scope: their account, their
+  organization, their role. An id in a request selects a record; it
+  never proves a right to it, however hard it is to guess.
+- **Identity comes from a verified credential.** Check a token's
+  signature, issuer, audience and expiry before reading a claim from
+  it, and a callback's signature before acting on it. A check that
+  fails, or cannot run, refuses the request.
+- **The server decides what matters.** Price, owner, role, status,
+  and storage key come from stored state, never from the request. A
+  redirect target or an outbound address built from input is checked
+  against an allowlist before it is used.
+- **Guessing is bounded.** Sign-in, one-time codes, resets and lookups
+  limit attempts and expire, and they answer the same whether or not
+  the account exists.
+- **Personal data goes only where it is needed.** A response, export,
+  message or log names the fields it carries, never the whole record.
+  An error shown to a caller carries no internal text.
 - **Secrets never sit in source, logs, URLs or output.** They are read
   at run time from the environment or a secret store, and printed, if
   at all, as a name or a length, never a prefix of the value.

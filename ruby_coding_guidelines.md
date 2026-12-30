@@ -959,10 +959,9 @@ end
 - **Never store sensitive data in the session** — the cookie store is
   encrypted but still client-held. Invalidate sessions on login, and set an
   expiry.
-- **Authorisation is per action, not per controller.** A policy object
-  (Pundit) or ability definition (CanCan) keeps the rule testable in isolation;
-  a `before_action` that checks a role inline does not. A new action inherits no
-  protection by default, so the absence of an authorisation call is the finding.
+- **Authorisation lives in a policy object** (Pundit) or ability definition
+  (CanCan), where the rule is testable in isolation. A `before_action` that
+  checks a role inline is not.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: review:pr
-description: Review a GitHub PR, or a local branch that has no PR yet — read the merge gate and your own review history, fetch the diff, check against coding standards, the team's security incident classes, codebase consistency, and import boundaries, produce educational insights, and (on confirmation) post the review with selected Critical/Medium inline findings back to GitHub. Marks the review on the PR's ticket — first reviewer and code-review status, then testing or back to in progress by the verdict — comments the outcome on the ticket every time, and reacts to the team's review thread with ✅ or 💬, never a text reply.
+description: Review a GitHub PR, or a local branch that has no PR yet — read the merge gate and your own review history, fetch the diff, check against coding standards, the project's past incidents, codebase consistency, and import boundaries, produce educational insights, and (on confirmation) post the review with selected Critical/Medium inline findings back to GitHub. Marks the review on the PR's ticket — first reviewer and code-review status, then testing or back to in progress by the verdict — comments the outcome on the ticket every time, and reacts to the team's review thread with ✅ or 💬, never a text reply.
 argument-hint: <PR-URL, REPO#NUMBER or branch>
 ---
 
@@ -42,7 +42,7 @@ git grep -nE '<ere>' <branch> -- '<glob>'                                       
 
 `change_gate.py` reads the checkout, so the clone is on the branch and clean. It counts whole files: a function it names that the diff does not touch was that complex before. In a partial clone, `git grep` on a commit that is not checked out downloads each file on its own.
 
-The gate is the repo's CI commands, run locally. The Security section reads the team's sources only for a team's repository; for any other, review against the repo's own security policy and `coding_guidelines.md` → **Security**, and say so.
+The gate is the repo's CI commands, run locally. The Security section reads the project's own sources only for a project's repository; for any other, review against the repo's own security policy and `coding_guidelines.md` → **Security**, and say so.
 
 ### The ticket
 
@@ -205,15 +205,15 @@ Evaluate the changed code against these, roughly in order of impact — correctn
 
 ### Security — can someone who should not, do this?
 
-The SDLC reviews a change twice, the Reviewer then Security, and a blocking flaw from either goes back to the author. This section is the second pass. It reads the diff against two sources the team owns, fetched at run time:
+The SDLC reviews a change twice, the Reviewer then Security, and a blocking flaw from either goes back to the author. This section is the second pass. It reads the diff against `coding_guidelines.md` → **Security** and **Failure**, and against two sources this prints:
 
 ```bash
 gh_pr_security.sh <pr-ref>
 ```
 
-- **`classes:`** — `Read` it, map the diff to every class it touches, and run each touched class's *Check in the diff* list in full. Name the classes in scope in the report. `classes: none` means the project keeps no list: review security from the persona and the guidelines alone, and say so in the report.
-- **`persona:`** is the repository's Teambuild Security persona, its threat model and security standard. When one exists, `Read` it and review against its assets, attackers and standard. `none` means the repository has not generated one: review against the classes alone, and say so in the report.
-- **Exit 2** means a source could not be read. Say which in the report, under **Open questions**, rather than presenting a short pass as a full one.
+- **`incidents:`** is the project's list of checks drawn from its past incidents. `Read` it, map the diff to every area it touches, and run each of those lists in full. Name the areas in scope in the report. `none` means the project keeps no list: say so in the report.
+- **`persona:`** is the repository's Teambuild Security persona, its threat model and security standard. When one exists, `Read` it and review against its assets, attackers and standard. `none` means the repository has not generated one: say so in the report.
+- **Exit 2** means the persona could not be read. Say so in the report, under **Open questions**, rather than presenting a short pass as a full one.
 
 Every write path the diff adds or changes to persistent state is in scope, the ones no user directly triggers first: callbacks, jobs, cascades, admin overrides, migrations. For each, ask:
 
@@ -313,7 +313,7 @@ There's no required format — structure the review however reads best for this 
 Cover:
 - **Summary** — a sentence or two: what the PR does and your overall read. On a second pass, say so and name the range.
 - **Merge gate** — failed or pending checks, a conflicting merge state, and whose `CHANGES_REQUESTED` still stands (§2). One line when everything is green.
-- **Security** — the incident classes in scope, whether the repository's Security persona was used or there is none, and any source that could not be read (§4). Its findings sit with the rest under **Issues**.
+- **Security** — the incident areas in scope, whether the repository's Security persona was used or there is none, and any source that could not be read (§4). Its findings sit with the rest under **Issues**.
 - **Verified fixed** (second pass only) — each prior finding with what you checked to confirm it. This is the point of the pass; do not reduce it to "addressed".
 - **Issues, worst first**, at three severities: **Critical** (bug, logic error, security flaw, data-loss risk → blocks merge), **Medium** (missing edge case, dead code, structural regression, DRY/perf concern, stale docs → should fix), **Low/Nit** (style, naming → optional). Give each a new-file line reference and a concrete fix.
 - **What's good** — name what the PR does well; don't skip this. Include what you checked and **cleared**: a suspicion chased down and killed against a sibling precedent or a downstream grep is evidence the review was thorough, and it stops the author re-litigating it.

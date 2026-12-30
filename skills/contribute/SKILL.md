@@ -62,7 +62,7 @@ suspect. A check that cannot run locally is named, and runs on the fork's CI.
 
 - `/review:pr <branch>`: its section on a branch with no pull request.
 - `/audit <branch>`: the change and the evidence for it.
-- `/qa <branch>`: its section on a branch with no ticket.
+- `/qa:init <branch>`, then `/qa:test <branch>`: each one's section on a branch with no ticket.
 
 `/review:bot` applies once a pull request exists. Fix what the reviews find,
 then repeat §4 on the final commit.

@@ -103,8 +103,8 @@ bare names such as `journal` or `dev` are ordinary words; for every other
 kind they match the file name. They count the whole journal, because a via
 count and a note are lifetime facts, and the reader returns every entry. An
 item's notes are the ones whose text names it. The entry a note was written in
-does not attribute it: a run of /qa notices the product under test, so a note
-written via /qa is about /qa only when it says so.
+does not attribute it: a run of /qa:test notices the product under test, so a
+note written via /qa:test is about /qa:test only when it says so.
 
 Usage and cost come from the project's transcripts. A run is a stretch of
 consecutive assistant messages that carry the same attributionSkill, and a

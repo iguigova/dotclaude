@@ -61,7 +61,7 @@ A ticket whose record says `type: Triage` asks a question, and its answer is the
 
 ## 4. Test
 
-- QA: `/qa <KEY>`, after §3's reviews, so the evidence is for the head the team will review.
+- QA: `/qa:init <KEY>` posts the instructions, then `/qa:test <KEY>` runs them and posts the evidence, after §3's reviews, so the evidence is for the head the team will review. A ticket whose instructions someone else wrote takes `/qa:test` alone.
 - Once QA's evidence is posted: `/review:ping <KEY>` asks the team in the review channel. It keeps one thread per ticket, so a later PR or a re-review is a reply in that thread.
 - Acceptance: fixtures and replies for the tester, through `/draft`.
 

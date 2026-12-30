@@ -62,9 +62,18 @@
     {"prompt": "review https://github.com/acme/widgets/pull/42", "fires": false},
     {"prompt": "write a CONTRIBUTING.md for this repo", "fires": false}
   ],
-  "qa": [
-    {"prompt": "hand ABC-1234 to QA with testing instructions and evidence", "fires": true},
-    {"prompt": "QA the branch fix-empty-size, it has no ticket: run it before and after and write up the evidence", "fires": true},
+  "qa:init": [
+    {"prompt": "write QA instructions for ABC-1234 and set up the review app for the tester", "fires": true},
+    {"prompt": "prepare ABC-1234 for QA", "fires": true},
+    {"prompt": "set up a before-and-after run for the branch fix-empty-size, it has no ticket", "fires": true},
+    {"prompt": "ABC-1234 already has testing steps from its author, run them and post the results", "fires": false},
+    {"prompt": "what does QA stand for?", "fires": false}
+  ],
+  "qa:test": [
+    {"prompt": "ABC-1234 already has testing steps from its author, run them and post the results", "fires": true},
+    {"prompt": "test ABC-1234, the instructions are on the ticket", "fires": true},
+    {"prompt": "run the before-and-after plan on the branch fix-empty-size and write up the evidence page", "fires": true},
+    {"prompt": "write QA instructions for ABC-1234 and set up the review app for the tester", "fires": false},
     {"prompt": "what does QA stand for?", "fires": false}
   ],
   "review:pr": [
